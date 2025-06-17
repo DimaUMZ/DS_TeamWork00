@@ -220,8 +220,8 @@ class Ratings:
             """
             first_top_movies = collections.defaultdict(int)
             for usr in self.ratings_dict.values():
-                for kek in usr:
-                    movie_id = kek['movie_id']
+                for i in usr:
+                    movie_id = i['movie_id']
                     if movie_id in self.moovies_dict:
                         title = list(self.moovies_dict[movie_id]['title'].keys())[0]
                         first_top_movies[title] += 1
@@ -305,7 +305,7 @@ class Ratings:
             movie_variances = {}
             for movie_id, ratings in movie_ratings.items():
                 if movie_id in self.moovies_dict and len(ratings) > 1:
-                    title = list(self.moovies_dict[movie_id]['title'].keys())[0]
+                    title = list(self.moovies_dict[movie_id]['title'].keys())[0]   # что бы список не выводился
                     mean = sum(ratings) / len(ratings)
                     sum_sq_dev = sum((x - mean) ** 2 for x in ratings)
                     variance = sum_sq_dev / len(ratings)
@@ -316,7 +316,7 @@ class Ratings:
                 reverse=True)[:n])
             
             return top_movies
-
+#----------------------------------------------------------------------------------------------------------
     class Users(Movies):
         """
         In this class, three methods should work. 
@@ -327,7 +327,7 @@ class Ratings:
         """
         def __init__(self, path_to_the_file = None):
             super().__init__(path_to_the_file = None)
-            
+#-------------------------------------------------------------------------------------------------------            
         def user_like(self):
             """
             Возвращает количество оценок, оставленных каждым пользователем,
@@ -347,6 +347,11 @@ class Ratings:
                 reverse=True
                 ))
             return sort_user_count_like
+#--------------------------------------------------------------------------------------------------------------
+        def user_controversial(self, metric='average'):
+            user_dict = collections.defaultdict(list)
+            for usr_id, line_list in self.ratings_dict.items():
+                
                     
                     
                 
