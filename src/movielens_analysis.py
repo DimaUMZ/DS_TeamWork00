@@ -7,16 +7,38 @@ from bs4 import BeautifulSoup
     
 class Ratings:
     """
-    Analyzing data from ratings.csv
+    Анализирует данные из ratings.csv и предоставляет методы для работы с рейтингами фильмов.
+    
+    Attributes:
+        path_to_the_file (str): Путь к файлу с данными
+        movies (Ratings.Movies): Вложенный класс для работы с данными о фильмах
     """
     def __init__(self, path_to_the_file = None):
+        """
+        Инициализирует объект Ratings.
+        
+        Args:
+            path_to_the_file (str, optional): Путь к файлу с данными. По умолчанию None.
+        """
         self.path_to_the_file = path_to_the_file 
         self.movies = self.Movies(self.path_to_the_file) 
         
     class Movies:  
+        """
+        Вложенный класс для работы с данными о фильмах и рейтингах.
         
-        
+        Attributes:
+            path_to_the_file (str): Путь к файлу с данными
+            moovies_dict (dict): Словарь с данными о фильмах
+            ratings_dict (defaultdict): Словарь с рейтингами пользователей
+        """
         def __init__(self, path_to_the_file = None):
+            """
+            Инициализирует объект Movies.
+            
+            Args:
+                path_to_the_file (str, optional): Путь к файлу с данными. По умолчанию None.
+            """
             self.path_to_the_file = path_to_the_file
             self.moovies_dict = {}
             self.ratings_dict = collections.defaultdict(list)   # otli4ie avtomaticheskoe sozdanie
