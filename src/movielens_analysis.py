@@ -26,6 +26,16 @@ class Ratings:
 #---------------------------------------------------------------------------------------------------------------------------# 
         
         def _load_movies_data(self):
+            """
+            Загружает данные о фильмах из файла в moovies_dict.
+            
+            Формат данных:
+                {movie_id: {'title': {title: year}, 'genres': [genre1, genre2, ...]}}
+            
+            Raises:
+                FileNotFoundError: Если файл не найден
+                ValueError: Если данные в файле некорректны
+            """
             try:
                 path_file = self.path_to_the_file if self.path_to_the_file is not None else "data/movies.csv"
                 
@@ -66,7 +76,12 @@ class Ratings:
     
         @functools.cached_property
         def cached_movies_data(self):
-            """возвращает кэшью"""
+            """
+            Возвращает кэшированную версию moovies_dict.
+            
+            Returns:
+                dict: Копия moovies_dict
+            """
             return dict(self.moovies_dict)          # defaultdict мутабельный(изменьчивый)
     # пример того что инициализируется при обьекте класса   
     # {
@@ -86,7 +101,16 @@ class Ratings:
 #-------------------------------------------------------------------------------------------------#     
 
         def _load_ratings_data(self):
+            """
+            Загружает данные о рейтингах из файла в ratings_dict.
             
+            Формат данных:
+                {user_id: [{'movie_id': int, 'rating': float, 'timestamp': int}, ...]}
+            
+            Raises:
+                FileNotFoundError: Если файл не найден
+                ValueError: Если данные в файле некорректны
+            """
             try:
                 path_file = self.path_to_the_file if self.path_to_the_file is not None else "data/ratings.csv"
                 if not os.path.isfile(path_file):
@@ -130,7 +154,12 @@ class Ratings:
             
         @functools.cached_property
         def cached_ratings_data(self):
-            """возвращает кэшью"""
+            """
+            Возвращает кэшированную версию ratings_dict.
+            
+            Returns:
+                dict: Копия ratings_dict
+            """
             return dict(self.ratings_dict)  # defaultdict мутабельный
         
 # {
@@ -156,7 +185,12 @@ class Ratings:
 #---------------------------------------------------------------------------------------------------#            
      
         def dist_by_year(self) -> dict:
-            '''Создает словарь формата ключ год, а значение количество, по убыванию'''
+            """
+            Возвращает распределение фильмов по годам выпуска.
+            
+            Returns:
+                dict: {год: количество_фильмов}, отсортированный по годам по убыванию
+            """
             ratings_by_year = collections.defaultdict(int)
             try:
                 for key, value in self.moovies_dict.items():  
@@ -172,8 +206,10 @@ class Ratings:
         
         def dist_by_rating(self):
             """
-            The method returns a dict where the keys are ratings and the values are counts.
-         Sort it by ratings ascendingly.
+            Возвращает распределение рейтингов.
+            
+            Returns:
+                dict: {рейтинг: количество_оценок}, отсортированный по рейтингам по возрастанию
             """
             ratings_distribution = collections.defaultdict(int)
             
@@ -186,9 +222,13 @@ class Ratings:
         @functools.lru_cache(maxsize=64)        # kesha na 64b
         def top_by_num_of_ratings(self, n):
             """
-            The method returns top-n movies by the number of ratings. 
-            It is a dict where the keys are movie titles and the values are numbers.
-     Sort it by numbers descendingly.
+            Возвращает топ-n фильмов по количеству оценок.
+            
+            Args:
+                n (int): Количество фильмов для возврата
+                
+            Returns:
+                list: [(название_фильма, количество_оценок)], отсортированный по убыванию количества
             """
             first_top_movies = collections.defaultdict(int)
             for usr in self.ratings_dict.values():
@@ -205,15 +245,36 @@ class Ratings:
             return top_movies
   
 #----------------------------------------------------------------------------------------------------------------------#  
-        
-        def top_by_ratings(self, n, metric='average') -> dict:                         # metric изменяем?
-            dict_rating_movies = collections.defaultdict(list)                         # ебанутая хуйня,я с ума сойду с этими словарями...
+        def _construct_dict_for_two_func(self) -> dict:
+            """
+            Создает словарь с рейтингами фильмов для внутреннего использования.
+            
+            Returns:
+                dict: {movie_id: [rating1, rating2, ...]}
+            """
+            dict_rating_movies = collections.defaultdict(list)                       # ебанутая хуйня,я с ума сойду с этими словарями...
             for userid in self.ratings_dict:
                 for list_f in userid:
                     id = list_f['movie_id']
                     ratings = list_f['rating']
                     dict_rating_movies[id].append(ratings)
-                    
+            return dict_rating_movies
+        
+        def top_by_ratings(self, n, metric='average') -> dict:                         # metric изменяем?
+            """
+            Возвращает топ-n фильмов по средней оценке или медиане оценок.
+            
+            Args:
+                n (int): Количество фильмов для возврата
+                metric (str): 'average' для среднего значения или 'median' для медианы
+                
+            Returns:
+                dict: {название_фильма: значение_метрики}, отсортированный по убыванию значения
+                
+            Raises:
+                ValueError: Если передан неверный metric
+            """
+            dict_rating_movies = self._construct_dict_for_two_func()                    
             movie_scores = {}
             for movie_id, ratings in dict_rating_movies.items():
                 if movie_id in self.moovies_dict:                                      # Проверяем, есть ли фильм в нашей базе
@@ -242,11 +303,29 @@ class Ratings:
         
         def top_controversial(self, n):
             """
-            The method returns top-n movies by the variance of the ratings.
-            It is a dict where the keys are movie titles and the values are the variances.
-          Sort it by variance descendingly.
-            The values should be rounded to 2 decimals.
+            Возвращает топ-n самых противоречивых фильмов по дисперсии оценок.
+            
+            Args:
+                n (int): Количество фильмов для возврата
+                
+            Returns:
+                dict: {название_фильма: дисперсия}, отсортированный по убыванию дисперсии
             """
+            movie_ratings = self._construct_dict_for_two_func() 
+            movie_variances = {}
+            for movie_id, ratings in movie_ratings.items():
+                if movie_id in self.moovies_dict and len(ratings) > 1:
+                    title = list(self.moovies_dict[movie_id]['title'].keys())[0]
+                    mean = sum(ratings) / len(ratings)
+                    sum_sq_dev = sum((x - mean) ** 2 for x in ratings)
+                    variance = sum_sq_dev / len(ratings)
+                    movie_variances[title] = round(variance, 2)
+            top_movies = dict(sorted(
+                movie_variances.items(),
+                key=lambda item: item[1],
+                reverse=True
+            )[:n])
+            
             return top_movies
 
     class Users:
