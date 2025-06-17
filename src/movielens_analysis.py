@@ -66,7 +66,7 @@ class Ratings:
                 
                 with open(path_file, "r", encoding="utf-8") as f:
                     first_line = f.readline().strip()
-                    has_header = (first_line == 'movieId,title,genres')
+                    has_header = (first_line == 'movieId,title,genres') # присвоение бултайпа
                     
                     if has_header:     # проверям бул тайп, и если есть хедер то продолжаем с того места где остановились, а если нет, то перемещаем указатель в начало чтения файла построчно
                         pass
@@ -105,21 +105,7 @@ class Ratings:
                 dict: Копия moovies_dict
             """
             return dict(self.moovies_dict)          # defaultdict мутабельный(изменьчивый)
-    # пример того что инициализируется при обьекте класса   
-    # {
-    #     1: {
-    #         'title': {'Toy Story (1995)': '1995'},
-    #         'genres': ['Adventure', 'Animation', 'Children', 'Comedy', 'Fantasy']
-    #     },
-    #     2: {
-    #         'title': {'Jumanji (1995)': '1995'},
-    #         'genres': ['Adventure', 'Children', 'Fantasy']
-    #     },
-    #     3: {
-    #         'title': {'Grumpier Old Men (1995)': '1995'},
-    #         'genres': ['Comedy', 'Romance']
-    #     }
-    # }
+
 #-------------------------------------------------------------------------------------------------#     
 
         def _load_ratings_data(self):
@@ -182,27 +168,7 @@ class Ratings:
             Returns:
                 dict: Копия ratings_dict
             """
-            return dict(self.ratings_dict)  # defaultdict мутабельный
-        
-# {
-#     1: [
-#         {'movie_id': 31, 'rating': 2.5, 'timestamp': 1260759144},
-#         {'movie_id': 1029, 'rating': 3.0, 'timestamp': 1260759179},
-#         {'movie_id': 1061, 'rating': 3.0, 'timestamp': 1260759182}
-#     ],
-#     2: [
-#         {'movie_id': 31, 'rating': 4.0, 'timestamp': 1260759185},
-#         {'movie_id': 1029, 'rating': 2.0, 'timestamp': 1260759205}
-#     ],
-#     5: [
-#         {'movie_id': 31, 'rating': 5.0, 'timestamp': 1260759151},
-#         {'movie_id': 1029, 'rating': 4.0, 'timestamp': 1260759187},
-#         {'movie_id': 1061, 'rating': 3.0, 'timestamp': 1260759195},
-#         {'movie_id': 1129, 'rating': 2.0, 'timestamp': 1260759210}
-#     ]
-# }
-           
-            
+            return dict(self.ratings_dict)  # defaultdict мутабельный     
             
 #---------------------------------------------------------------------------------------------------#            
      
@@ -242,7 +208,7 @@ class Ratings:
         
 #-----------------------------------------------------------------------------------------------------------------------#        
         @functools.lru_cache(maxsize=64)        # kesha na 64b
-        def top_by_num_of_ratings(self, n):
+        def top_by_num_of_ratings(self, n) -> dict:
             """
             Возвращает топ-n фильмов по количеству оценок.
             
@@ -250,7 +216,7 @@ class Ratings:
                 n (int): Количество фильмов для возврата
                 
             Returns:
-                list: [(название_фильма, количество_оценок)], отсортированный по убыванию количества
+                dict: {название_фильма, количество_оценок}, отсортированный по убыванию количества
             """
             first_top_movies = collections.defaultdict(int)
             for usr in self.ratings_dict.values():
@@ -264,12 +230,12 @@ class Ratings:
                                 key=lambda item: item[1],    # второй день вроде, делим словарь на ключ и значение и сортируем по ключу сортеда через лямбду передавая в нее значение по индексу
                                 reverse=True)[:n]                                      
             
-            return top_movies
+            return dict(top_movies)
   
 #----------------------------------------------------------------------------------------------------------------------#  
-        def _construct_dict_for_two_func(self) -> dict:
+        def _get_dict_for_two_func(self) -> dict:
             """
-            Создает словарь с рейтингами фильмов для внутреннего использования.
+            Внутренний метод для создания словаря рейтингов фильмов.
             
             Returns:
                 dict: {movie_id: [rating1, rating2, ...]}
@@ -296,7 +262,7 @@ class Ratings:
             Raises:
                 ValueError: Если передан неверный metric
             """
-            dict_rating_movies = self._construct_dict_for_two_func()                    
+            dict_rating_movies = self._get_dict_for_two_func()                    
             movie_scores = {}
             for movie_id, ratings in dict_rating_movies.items():
                 if movie_id in self.moovies_dict:                                      # Проверяем, есть ли фильм в нашей базе
@@ -318,8 +284,7 @@ class Ratings:
             top_movies = dict(sorted(
                 movie_scores.items(),
                 key=lambda item: item[1], 
-                reverse=True  
-            )[:n])
+                reverse=True)[:n])
  
             return top_movies
         
@@ -332,8 +297,11 @@ class Ratings:
                 
             Returns:
                 dict: {название_фильма: дисперсия}, отсортированный по убыванию дисперсии
+            Note:
+                Фильмы с менее чем 2 оценками исключаются (невозможно вычислить дисперсию)
+                Дисперсия округляется до 2 знаков после запятой
             """
-            movie_ratings = self._construct_dict_for_two_func() 
+            movie_ratings = self._get_dict_for_two_func() 
             movie_variances = {}
             for movie_id, ratings in movie_ratings.items():
                 if movie_id in self.moovies_dict and len(ratings) > 1:
@@ -345,12 +313,11 @@ class Ratings:
             top_movies = dict(sorted(
                 movie_variances.items(),
                 key=lambda item: item[1],
-                reverse=True
-            )[:n])
+                reverse=True)[:n])
             
             return top_movies
 
-    class Users:
+    class Users(Movies):
         """
         In this class, three methods should work. 
         The 1st returns the distribution of users by the number of ratings made by them.
@@ -358,6 +325,31 @@ class Ratings:
         The 3rd returns top-n users with the biggest variance of their ratings.
      Inherit from the class Movies. Several methods are similar to the methods from it.
         """
+        def __init__(self, path_to_the_file = None):
+            super().__init__(path_to_the_file = None)
+            
+        def user_like(self):
+            """
+            Возвращает количество оценок, оставленных каждым пользователем,
+            отсортированное по убыванию количества.
+            
+            Returns:
+                dict: {user_id: количество_оценок}, отсортированный по убыванию
+                Пример: {123: 50, 456: 32, 789: 12}
+            """
+            user_count_like = collections.defaultdict(int)
+            for user_id in self.ratings_dict.keys():
+                user_count_like[user_id] += len(self.ratings_dict[user_id])
+        
+            sort_user_count_like = dict(sorted(
+                user_count_like.items(), 
+                key=lambda item: item[1], 
+                reverse=True
+                ))
+            return sort_user_count_like
+                    
+                    
+                
 
     
 
