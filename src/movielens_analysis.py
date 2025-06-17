@@ -247,7 +247,7 @@ class Ratings:
                     ratings = list_f['rating']
                     dict_rating_movies[id].append(ratings)
             return dict_rating_movies
-        
+#---------------------------------------------------------------------------------------------------------------------------------------#        
         def top_by_ratings(self, n, metric='average') -> dict:                         # metric изменяем?
             """
             Возвращает топ-n фильмов по средней оценке или медиане оценок.
@@ -287,7 +287,7 @@ class Ratings:
                 reverse=True)[:n])
  
             return top_movies
-        
+#-----------------------------------------------------------------------------------------------------------------------#       
         def top_controversial(self, n):
             """
             Возвращает топ-n самых противоречивых фильмов по дисперсии оценок.
@@ -316,7 +316,7 @@ class Ratings:
                 reverse=True)[:n])
             
             return top_movies
-#----------------------------------------------------------------------------------------------------------
+#----------------------------------------------------------------------------------------------------------#
     class Users(Movies):
         """
         In this class, three methods should work. 
@@ -327,7 +327,7 @@ class Ratings:
         """
         def __init__(self, path_to_the_file = None):
             super().__init__(path_to_the_file = None)
-#-------------------------------------------------------------------------------------------------------            
+#-------------------------------------------------------------------------------------------------------#         
         def user_like(self):
             """
             Возвращает количество оценок, оставленных каждым пользователем,
@@ -347,15 +347,48 @@ class Ratings:
                 reverse=True
                 ))
             return sort_user_count_like
-#--------------------------------------------------------------------------------------------------------------
+#--------------------------------------------------------------------------------------------------------------#
         def user_controversial(self, metric='average'):
-            user_dict = collections.defaultdict(list)
+            """
+            Вычисляет средний или медианный рейтинг для каждого пользователя.
+            
+            Args:
+                metric (str): 'average' для среднего значения или 'median' для медианы
+                
+            Returns:
+                dict: {user_id: score}, отсортированный по score по убыванию
+                
+            Raises:
+                ValueError: Если metric не 'average' или 'median'
+            """
+            user_dict = collections.defaultdict(float)
             for usr_id, line_list in self.ratings_dict.items():
+                if not line_list:
+                    continue
+                ratings = [r['rating'] for r in line_list]
+                if metric == 'average':                                      
+                    score = sum(ratings) / len(ratings)
+                elif metric == 'median':                                     
+                    sorted_ratings = sorted(ratings)
+                    length = len(sorted_ratings)
+                    if length % 2 == 1:
+                        score = sorted_ratings[length // 2]
+                    else:
+                        score = (sorted_ratings[length // 2 - 1] + sorted_ratings[length // 2]) / 2                        
+                else:
+                    raise ValueError("атрибут 'average' или 'median'")
+                user_dict[usr_id] = round(score, 2)
                 
+            user_dict_sort = dict(sorted(
+                user_dict.items(),
+                key=lambda item: item[1], 
+                reverse=True))
+            
+            return user_dict_sort
+                        
                     
                     
                 
-
     
 
 class Tags:
