@@ -206,14 +206,38 @@ class Ratings:
   
 #----------------------------------------------------------------------------------------------------------------------#  
         
-        def top_by_ratings(self, n, metric='average') -> dict:    # metric изменяем?
-            top_movies = collections.defaultdict(list)            # ебанутая хуйня,я с ума сойду с этими словарями...
-            if metric == 'average':
-                for userid in self.ratings_dict:
-                    for list_f in userid:
-                        id = list_f['movie_id']
-                        ratings = list_f['rating']
-                        top_movies[id].append(top_movies[ratings])
+        def top_by_ratings(self, n, metric='average') -> dict:                         # metric изменяем?
+            dict_rating_movies = collections.defaultdict(list)                         # ебанутая хуйня,я с ума сойду с этими словарями...
+            for userid in self.ratings_dict:
+                for list_f in userid:
+                    id = list_f['movie_id']
+                    ratings = list_f['rating']
+                    dict_rating_movies[id].append(ratings)
+                    
+            movie_scores = {}
+            for movie_id, ratings in dict_rating_movies.items():
+                if movie_id in self.moovies_dict:                                      # Проверяем, есть ли фильм в нашей базе
+                    title = list(self.moovies_dict[movie_id]['title'].keys())[0]
+                    if metric == 'average':                                            # средняя оценка
+                        score = sum(ratings) / len(ratings)
+                    elif metric == 'median':                                           # медиана если колиество четное и не четное
+                        sorted_ratings = sorted(ratings)
+                        length = len(sorted_ratings)
+                        if length % 2 == 1:
+                            score = sorted_ratings[length // 2]
+                        else:
+                            score = (sorted_ratings[length // 2 - 1] + sorted_ratings[length // 2]) / 2
+                    else:
+                        raise ValueError("атрибут 'average' или 'median'")
+                    
+                    movie_scores[title] = round(score, 2)
+            
+            top_movies = dict(sorted(
+                movie_scores.items(),
+                key=lambda item: item[1], 
+                reverse=True  
+            )[:n])
+ 
             return top_movies
         
         def top_controversial(self, n):
