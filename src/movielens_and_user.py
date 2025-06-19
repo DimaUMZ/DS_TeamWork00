@@ -7,11 +7,11 @@ from bs4 import BeautifulSoup
     
 class Ratings:
     """
-    Анализирует данные из ratings.csv и предоставляет методы для работы с рейтингами фильмов.
+    Анализирует данные из ratings.csv и movies.csv, предоставляет методы для работы с рейтингами фильмов.
     
     Attributes:
         path_to_the_file (str): Путь к файлу с данными
-        movies (Ratings.Movies): Вложенный класс для работы с данными о фильмах
+        movies (Ratings.Movies): Внешний класс для работы с данными о фильмах
     """
     def __init__(self, path_to_the_file = None):
         """
@@ -207,7 +207,7 @@ class Ratings:
             return dict(sorted(ratings_distribution.items()))
         
 #-----------------------------------------------------------------------------------------------------------------------#        
-        @functools.cache       
+        @functools.lru_cache(maxsize=32)       
         def top_by_num_of_ratings(self, n) -> dict:
             """
             Возвращает топ-n фильмов по количеству оценок.
@@ -386,120 +386,11 @@ class Ratings:
             
             return user_dict_sort
                         
-                    
-                    
-                
-    
 
-class Tags:
-    """
-    Analyzing data from tags.csv
-    """
-    def __init__(self, path_to_the_file):
-        """
-        Put here any fields that you think you will need.
-        """
-    def most_words(self, n):
-        """
-        The method returns top-n tags with most words inside. It is a dict 
- where the keys are tags and the values are the number of words inside the tag.
- Drop the duplicates. Sort it by numbers descendingly.
-        """
-        return big_tags
-
-    def longest(self, n):
-        """
-        The method returns top-n longest tags in terms of the number of characters.
-        It is a list of the tags. Drop the duplicates. Sort it by numbers descendingly.
-        """
-        return big_tags
-
-    def most_words_and_longest(self, n):
-        """
-        The method returns the intersection between top-n tags with most words inside and 
-        top-n longest tags in terms of the number of characters.
-        Drop the duplicates. It is a list of the tags.
-        """
-        return big_tags
-        
-    def most_popular(self, n):
-        """
-        The method returns the most popular tags. 
-        It is a dict where the keys are tags and the values are the counts.
-        Drop the duplicates. Sort it by counts descendingly.
-        """
-        return popular_tags
-        
-    def tags_with(self, word):
-        """
-        The method returns all unique tags that include the word given as the argument.
-        Drop the duplicates. It is a list of the tags. Sort it by tag names alphabetically.
-        """
-        return tags_with_word
-    
-    
-class Links:
-    """
-    Analyzing data from links.csv
-    """
-    def __init__(self, path_to_the_file):
-        """
-        Put here any fields that you think you will need.
-        """
-    
-    def get_imdb(list_of_movies, list_of_fields):
-        """
-The method returns a list of lists [movieId, field1, field2, field3, ...] for the list of movies given as the argument (movieId).
-        For example, [movieId, Director, Budget, Cumulative Worldwide Gross, Runtime].
-        The values should be parsed from the IMDB webpages of the movies.
-     Sort it by movieId descendingly.
-        """
-        return imdb_info
-        
-    def top_directors(self, n):
-        """
-        The method returns a dict with top-n directors where the keys are directors and 
-        the values are numbers of movies created by them. Sort it by numbers descendingly.
-        """
-        return directors
-        
-    def most_expensive(self, n):
-        """
-        The method returns a dict with top-n movies where the keys are movie titles and
-        the values are their budgets. Sort it by budgets descendingly.
-        """
-        return budgets
-        
-    def most_profitable(self, n):
-        """
-        The method returns a dict with top-n movies where the keys are movie titles and
-        the values are the difference between cumulative worldwide gross and budget.
-     Sort it by the difference descendingly.
-        """
-        return profits
-        
-    def longest(self, n):
-        """
-        The method returns a dict with top-n movies where the keys are movie titles and
-        the values are their runtime. If there are more than one version – choose any.
-     Sort it by runtime descendingly.
-        """
-        return runtimes
-        
-    def top_cost_per_minute(self, n):
-        """
-        The method returns a dict with top-n movies where the keys are movie titles and
-the values are the budgets divided by their runtime. The budgets can be in different currencies – do not pay attention to it. 
-     The values should be rounded to 2 decimals. Sort it by the division descendingly.
-        """
-        return costs
-
-
-    
 
 def main():
     ratings = Ratings("data/movies.csv") 
-    movies = Ratings.Movies(ratings.movies_dict)  
+
     
 if __name__ == '__main__':
     main()
