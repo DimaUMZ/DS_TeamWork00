@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import os, sys, urllib, requests, json, collections, functools, datetime, re
-import pytest
+#import pytest
 from bs4 import BeautifulSoup
 
     
@@ -13,15 +13,16 @@ class Ratings:
         path_to_the_file (str): Путь к файлу с данными
         movies (Ratings.Movies): Внешний класс для работы с данными о фильмах
     """
-    def __init__(self, path_to_the_file = None):
+    def __init__(self, movies_path=None, ratings_path=None):
         """
         Инициализирует объект Ratings.
         
         Args:
             path_to_the_file (str, optional): Путь к файлу с данными. По умолчанию None.
         """
-        self.path_to_the_file = path_to_the_file 
-        self.movies = self.Movies(self.path_to_the_file) 
+        self.movies_path = movies_path if movies_path else "data/movies.csv"
+        self.ratings_path = ratings_path if ratings_path else "data/ratings.csv"
+        self.movies = self.Movies(self.movies_path, self.ratings_path)
         
     class Movies:  
         """
@@ -32,16 +33,17 @@ class Ratings:
             moovies_dict (dict): Словарь с данными о фильмах
             ratings_dict (defaultdict): Словарь с рейтингами пользователей
         """
-        def __init__(self, path_to_the_file = None):
+        def __init__(self, movies_path, ratings_path):
             """
             Инициализирует объект Movies.
             
             Args:
                 path_to_the_file (str, optional): Путь к файлу с данными. По умолчанию None.
             """
-            self.path_to_the_file = path_to_the_file
+            self.movies_path = movies_path
+            self.ratings_path = ratings_path
             self.moovies_dict = {}
-            self.ratings_dict = collections.defaultdict(list)   # otli4ie avtomaticheskoe sozdanie
+            self.ratings_dict = collections.defaultdict(list)
             self._load_movies_data()
             self._load_ratings_data()
             
@@ -59,41 +61,38 @@ class Ratings:
                 ValueError: Если данные в файле некорректны
             """
             try:
-                path_file = self.path_to_the_file if self.path_to_the_file is not None else "data/movies.csv"
+                if not os.path.isfile(self.movies_path):
+                    raise FileNotFoundError(f"Файл не найден: {self.movies_path}")
                 
-                if not os.path.isfile(path_file):
-                    raise FileNotFoundError(f'не найден файл: {path_file}')
-                
-                with open(path_file, "r", encoding="utf-8") as f:
+                with open(self.movies_path, "r", encoding="utf-8") as f:
                     first_line = f.readline().strip()
-                    has_header = (first_line == 'movieId,title,genres') # присвоение бултайпа
+                    has_header = first_line == 'movieId,title,genres'
                     
-                    if has_header:     # проверям бул тайп, и если есть хедер то продолжаем с того места где остановились, а если нет, то перемещаем указатель в начало чтения файла построчно
-                        pass
-                    else:
+                    if not has_header:
                         f.seek(0)
                         
                     for line in f:
-                        line_f = line.strip().split(',')
-                        if len(line_f) != 3:
-                            raise ValueError(f'WARNING! need 3 values')    
-                        try:         
-                            movie_id = int(line_f[0])
+                        parts = line.strip().split(',')
+                        if len(parts) != 3:
+                            continue
+                            
+                        try:
+                            movie_id = int(parts[0])
+                            title = parts[1].strip('"')
+                            genres = parts[2].split('|')
+                            
+                            year_match = re.search(r'\((\d{4})\)', title)
+                            year = year_match.group(1) if year_match else None
+                            
+                            self.moovies_dict[movie_id] = {
+                                'title': {title: year},
+                                'genres': genres
+                            }
                         except ValueError:
-                            print(f"WARNING!")
-                            raise
-                        title = line_f[1].strip('"')
-                        genres = line_f[2].split('|')
-                        
-                        year_match = re.search(r'\((\d{4})\)', title)
-                        year = year_match.group(1) if year_match else None
-                        
-                        self.moovies_dict[movie_id] = {
-                            'title': {title:year},
-                            'genres': genres
-                        }
+                            continue
+                            
             except Exception as e:
-                print(f'Error: {e}')
+                print(f"Ошибка загрузки movies.csv: {e}")
                 raise
     
         @functools.cached_property
@@ -104,7 +103,7 @@ class Ratings:
             Returns:
                 dict: Копия moovies_dict
             """
-            return dict(self.moovies_dict)          # defaultdict мутабельный(изменьчивый)
+            return dict(self.moovies_dict)        
 
 #-------------------------------------------------------------------------------------------------#     
 
@@ -120,43 +119,38 @@ class Ratings:
                 ValueError: Если данные в файле некорректны
             """
             try:
-                path_file = self.path_to_the_file if self.path_to_the_file is not None else "data/ratings.csv"
-                if not os.path.isfile(path_file):
-                    raise FileNotFoundError(f"WARNING! not found {path_file}")
-                with open(path_file, 'r', encoding="utf-8") as f:
-                    first_line = f.readline().strip().split(",")
-                    has_header = (first_line == 'userId,movieId,rating,timestamp') 
+                if not os.path.isfile(self.ratings_path):
+                    raise FileNotFoundError(f"Файл не найден: {self.ratings_path}")
                 
-                    if has_header:     # проверям бул тайп, и если есть хедер то продолжаем с того места где остановились, а если нет, то перемещаем указатель в начало чтения файла построчно
-                        pass
-                    else:
+                with open(self.ratings_path, "r", encoding="utf-8") as f:
+                    first_line = f.readline().strip()
+                    has_header = first_line == 'userId,movieId,rating,timestamp'
+                    
+                    if not has_header:
                         f.seek(0)
                         
                     for line in f:
-                        line_f = line.strip().split(',')
-                        
-                        if len(line_f) != 4:
-                            print(f"WARNING! values is file")
-                            raise 
-                        
+                        parts = line.strip().split(',')
+                        if len(parts) != 4:
+                            continue
+                            
                         try:
-                            userid = int(line_f[0])
-                            movieid = int(line_f[1])                        
-                            ratings = float(line_f[2])                        
-                            timestamp = int(line_f[3])
-                        except ValueError:
-                            raise 
-                        
-                        self.ratings_dict[userid].append({
-                                'movie_id': movieid,
-                                'rating': ratings,
+                            user_id = int(parts[0])
+                            movie_id = int(parts[1])
+                            rating = float(parts[2])
+                            timestamp = int(parts[3])
+                            
+                            self.ratings_dict[user_id].append({
+                                'movie_id': movie_id,
+                                'rating': rating,
                                 'timestamp': timestamp
                             })
-                          
+                        except ValueError:
+                            continue
                             
             except Exception as e:
-                print(f'WARNING! {e}')
-                raise   
+                print(f"Ошибка загрузки ratings.csv: {e}")
+                raise
             
 #-------------------------------------------------------------------------------------------------------#            
             
@@ -168,7 +162,7 @@ class Ratings:
             Returns:
                 dict: Копия ratings_dict
             """
-            return dict(self.ratings_dict)  # defaultdict мутабельный     
+            return dict(self.ratings_dict)    
             
 #---------------------------------------------------------------------------------------------------#            
      
@@ -179,32 +173,31 @@ class Ratings:
             Returns:
                 dict: {год: количество_фильмов}, отсортированный по годам по убыванию
             """
-            ratings_by_year = collections.defaultdict(int)
-            try:
-                for key, value in self.moovies_dict.items():  
-                    year = list(value['title'].values())[0]        
-                    if year in ratings_by_year:
-                        ratings_by_year[year] += 1                    
-                return dict(sorted(ratings_by_year.items(), reverse=True))
-            except Exception as e:
-                print(f"WARNING: {e}")
-                raise
+            year_counts = collections.defaultdict(int)            
+            for movie_data in self.moovies_dict.values():
+                year = list(movie_data['title'].values())[0]
+                if year:
+                    year_counts[year] += 1
+            return dict(sorted(year_counts.items(), reverse=True)[:5])
 
 #-------------------------------------------------------------------------------------------------#
         
-        def dist_by_rating(self):
+        def dist_by_rating(self) -> dict:
             """
             Возвращает распределение рейтингов.
             
             Returns:
                 dict: {рейтинг: количество_оценок}, отсортированный по рейтингам по возрастанию
             """
-            ratings_distribution = collections.defaultdict(int)
-            
-            for usr in self.ratings_dict.values():
-                for rat in usr:
-                    ratings_distribution[rat['rating']] += 1
-            return dict(sorted(ratings_distribution.items()))
+            try:
+                rating_counts = collections.defaultdict(int)
+                for ratings in self.ratings_dict.values():
+                    for rating_data in ratings:
+                        rating_counts[rating_data['rating']] += 1
+                return dict(sorted(rating_counts.items()))
+            except Exception as e:
+                print(f"WARNING: {e}")
+                raise
         
 #-----------------------------------------------------------------------------------------------------------------------#        
         @functools.lru_cache(maxsize=32)       
@@ -218,16 +211,16 @@ class Ratings:
             Returns:
                 dict: {название_фильма, количество_оценок}, отсортированный по убыванию количества
             """
-            first_top_movies = collections.defaultdict(int)
-            for usr in self.ratings_dict.values():
-                for i in usr:
-                    movie_id = i['movie_id']
+            movie_counts = collections.defaultdict(int)
+            for ratings in self.ratings_dict.values():
+                for rating_data in ratings:
+                    movie_id = rating_data['movie_id']
                     if movie_id in self.moovies_dict:
                         title = list(self.moovies_dict[movie_id]['title'].keys())[0]
-                        first_top_movies[title] += 1
+                        movie_counts[title] += 1
             
-            top_movies = sorted(first_top_movies.items(), 
-                                key=lambda item: item[1],    # второй день вроде, делим словарь на ключ и значение и сортируем по ключу сортеда через лямбду передавая в нее значение по индексу
+            top_movies = sorted(movie_counts.items(), 
+                                key=lambda item: item[1],    
                                 reverse=True)[:n]                                      
             
             return dict(top_movies)
@@ -240,13 +233,11 @@ class Ratings:
             Returns:
                 dict: {movie_id: [rating1, rating2, ...]}
             """
-            dict_rating_movies = collections.defaultdict(list)                       # ебанутая хуйня,я с ума сойду с этими словарями...
-            for userid in self.ratings_dict:
-                for list_f in userid:
-                    id = list_f['movie_id']
-                    ratings = list_f['rating']
-                    dict_rating_movies[id].append(ratings)
-            return dict_rating_movies
+            movie_ratings = collections.defaultdict(list)
+            for ratings in self.ratings_dict.values():
+                for rating_data in ratings:
+                    movie_ratings[rating_data['movie_id']].append(rating_data['rating'])
+            return dict(movie_ratings)
 #---------------------------------------------------------------------------------------------------------------------------------------#        
         def top_by_ratings(self, n, metric='average') -> dict:                        
             """
@@ -262,24 +253,26 @@ class Ratings:
             Raises:
                 ValueError: Если передан неверный metric
             """
-            dict_rating_movies = self._get_dict_for_two_func()                    
+            movie_ratings = self._get_dict_for_two_func()
             movie_scores = {}
-            for movie_id, ratings in dict_rating_movies.items():
-                if movie_id in self.moovies_dict:                                      # Проверяем, есть ли фильм в словаре
-                    title = list(self.moovies_dict[movie_id]['title'].keys())[0]
-                    if metric == 'average':                                            # средняя оценка
-                        score = sum(ratings) / len(ratings)
-                    elif metric == 'median':                                           # медиана если колиество четное и не четное
-                        sorted_ratings = sorted(ratings)
-                        length = len(sorted_ratings)
-                        if length % 2 == 1:
-                            score = sorted_ratings[length // 2]
-                        else:
-                            score = (sorted_ratings[length // 2 - 1] + sorted_ratings[length // 2]) / 2
-                    else:
-                        raise ValueError("атрибут 'average' или 'median'")
+            
+            for movie_id, ratings in movie_ratings.items():
+                if movie_id not in self.moovies_dict:
+                    continue
                     
-                    movie_scores[title] = round(score, 2)
+                title = list(self.moovies_dict[movie_id]['title'].keys())[0]
+                
+                if metric == 'average':
+                    score = sum(ratings) / len(ratings)
+                elif metric == 'median':
+                    sorted_ratings = sorted(ratings)
+                    mid = len(sorted_ratings) // 2
+                    score = (sorted_ratings[mid] if len(sorted_ratings) % 2 != 0 
+                            else (sorted_ratings[mid-1] + sorted_ratings[mid]) / 2)
+                else:
+                    raise ValueError("Метрика должна быть 'average' или 'median'")
+                
+                movie_scores[title] = round(score, 2)
             
             top_movies = dict(sorted(
                 movie_scores.items(),
@@ -318,15 +311,9 @@ class Ratings:
             return top_movies
 #----------------------------------------------------------------------------------------------------------#
     class Users(Movies):
-        """
-        In this class, three methods should work. 
-        The 1st returns the distribution of users by the number of ratings made by them.
-        The 2nd returns the distribution of users by average or median ratings made by them.
-        The 3rd returns top-n users with the biggest variance of their ratings.
-     Inherit from the class Movies. Several methods are similar to the methods from it.
-        """
-        def __init__(self, path_to_the_file = None):
-            super().__init__(path_to_the_file = None)
+
+        def __init__(self, movies_path, ratings_path):
+            super().__init__(movies_path, ratings_path)                          
 #-------------------------------------------------------------------------------------------------------#         
         def user_like(self):
             """
@@ -337,16 +324,12 @@ class Ratings:
                 dict: {user_id: количество_оценок}, отсортированный по убыванию
                 Пример: {123: 50, 456: 32, 789: 12}
             """
-            user_count_like = collections.defaultdict(int)
-            for user_id in self.ratings_dict.keys():
-                user_count_like[user_id] += len(self.ratings_dict[user_id])
-        
-            sort_user_count_like = dict(sorted(
-                user_count_like.items(), 
-                key=lambda item: item[1], 
-                reverse=True
-                ))
-            return sort_user_count_like
+            user_counts = collections.defaultdict(int)
+            for user_id, ratings in self.ratings_dict.items():
+                user_counts[user_id] = len(ratings)
+            return dict(sorted(user_counts.items(), 
+                             key=lambda x: x[1], 
+                             reverse=True))
 #--------------------------------------------------------------------------------------------------------------#
         def user_controversial(self, metric='average'):
             """
@@ -361,36 +344,56 @@ class Ratings:
             Raises:
                 ValueError: Если metric не 'average' или 'median'
             """
-            user_dict = collections.defaultdict(float)
-            for usr_id, line_list in self.ratings_dict.items():
-                if not line_list:
-                    continue
-                ratings = [r['rating'] for r in line_list]
-                if metric == 'average':                                      
-                    score = sum(ratings) / len(ratings)
-                elif metric == 'median':                                     
-                    sorted_ratings = sorted(ratings)
-                    length = len(sorted_ratings)
-                    if length % 2 == 1:
-                        score = sorted_ratings[length // 2]
-                    else:
-                        score = (sorted_ratings[length // 2 - 1] + sorted_ratings[length // 2]) / 2                        
-                else:
-                    raise ValueError("атрибут 'average' или 'median'")
-                user_dict[usr_id] = round(score, 2)
-                
-            user_dict_sort = dict(sorted(
-                user_dict.items(),
-                key=lambda item: item[1], 
-                reverse=True))
+            user_scores = collections.defaultdict(float)
             
-            return user_dict_sort
+            for user_id, ratings in self.ratings_dict.items():
+                if not ratings:
+                    continue
+                    
+                rating_values = [r['rating'] for r in ratings]
+                
+                if metric == 'average':
+                    score = sum(rating_values) / len(rating_values)
+                elif metric == 'median':
+                    sorted_ratings = sorted(rating_values)
+                    mid = len(sorted_ratings) // 2
+                    score = (sorted_ratings[mid] if len(sorted_ratings) % 2 != 0 
+                            else (sorted_ratings[mid-1] + sorted_ratings[mid]) / 2)
+                else:
+                    raise ValueError("Метрика должна быть 'average' или 'median'")
+                
+                user_scores[user_id] = round(score, 2)
+            
+            return dict(sorted(user_scores.items(), 
+                             key=lambda x: x[1], 
+                             reverse=True))
                         
 
 
 def main():
-    ratings = Ratings("data/movies.csv") 
-
+    # Инициализация с указанием путей к файлам
+    ratings = Ratings("data/movies.csv", "data/ratings.csv")
     
+    # Примеры использования методов
+    print("Распределение фильмов по годам:")
+    print(ratings.movies.dist_by_year())
+    
+    print("\nТоп-5 фильмов по количеству оценок:")
+    print(ratings.movies.top_by_num_of_ratings(5))
+    
+    print("\nТоп-5 фильмов по средней оценке:")
+    print(ratings.movies.top_by_ratings(5, 'average'))
+    
+    print("\nТоп-5 самых противоречивых фильмов:")
+    print(ratings.movies.top_controversial(5))
+    
+    # Анализ пользователей
+    users = Ratings.Users("data/movies.csv", "data/ratings.csv")
+    print("\nТоп-5 пользователей по количеству оценок:")
+    print(dict(list(users.user_like().items())[:5]))
+    
+    print("\nТоп-5 пользователей по средней оценке:")
+    print(dict(list(users.user_controversial('average').items())[:5]))
+
 if __name__ == '__main__':
     main()
