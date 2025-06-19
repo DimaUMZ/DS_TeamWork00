@@ -207,7 +207,7 @@ class Ratings:
             return dict(sorted(ratings_distribution.items()))
         
 #-----------------------------------------------------------------------------------------------------------------------#        
-        @functools.lru_cache(maxsize=64)        # kesha na 64b
+        @functools.cache       
         def top_by_num_of_ratings(self, n) -> dict:
             """
             Возвращает топ-n фильмов по количеству оценок.
@@ -248,7 +248,7 @@ class Ratings:
                     dict_rating_movies[id].append(ratings)
             return dict_rating_movies
 #---------------------------------------------------------------------------------------------------------------------------------------#        
-        def top_by_ratings(self, n, metric='average') -> dict:                         # metric изменяем?
+        def top_by_ratings(self, n, metric='average') -> dict:                        
             """
             Возвращает топ-n фильмов по средней оценке или медиане оценок.
             
@@ -265,7 +265,7 @@ class Ratings:
             dict_rating_movies = self._get_dict_for_two_func()                    
             movie_scores = {}
             for movie_id, ratings in dict_rating_movies.items():
-                if movie_id in self.moovies_dict:                                      # Проверяем, есть ли фильм в нашей базе
+                if movie_id in self.moovies_dict:                                      # Проверяем, есть ли фильм в словаре
                     title = list(self.moovies_dict[movie_id]['title'].keys())[0]
                     if metric == 'average':                                            # средняя оценка
                         score = sum(ratings) / len(ratings)
@@ -493,11 +493,13 @@ the values are the budgets divided by their runtime. The budgets can be in diffe
      The values should be rounded to 2 decimals. Sort it by the division descendingly.
         """
         return costs
+
+
     
 
 def main():
-    ratings = Ratings("data/movies.csv")  # загружаем данные
-    movies = Ratings.Movies(ratings.movies_dict)  # передаём данные
+    ratings = Ratings("data/movies.csv") 
+    movies = Ratings.Movies(ratings.movies_dict)  
     
 if __name__ == '__main__':
     main()
