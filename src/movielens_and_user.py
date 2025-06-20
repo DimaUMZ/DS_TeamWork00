@@ -987,7 +987,7 @@ class Test_movies:
         """Тест метода dist_by_release() класса Movies"""
         result = movies_instance.dist_by_release()
         assert isinstance(result, dict)
-        assert result == {1995: 7}  # Все фильмы из тестовых данных 1995 года
+        assert result == {1995: 7} 
         
     def test_movies_dist_by_genres(self, movies_instance):
         """Тест метода dist_by_genres() класса Movies"""
@@ -1088,5 +1088,5 @@ def handle_exception(exc_type, exc_value, exc_tracebook):
     print(f'ОШИБОЧКА!!!!{exc_type} {exc_value}')
 
 if __name__ == '__main__':    
-    # main()
+    main()
     pytest.main([__file__, "-v"])
