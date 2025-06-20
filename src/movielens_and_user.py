@@ -18,7 +18,8 @@ class Ratings:
         Инициализирует объект Ratings.
         
         Args:
-            path_to_the_file (str, optional): Путь к файлу с данными. По умолчанию None.
+            movies_path (str, optional): Путь к файлу с данными. По умолчанию None.
+            ratings_path (str, optional): Путь к файлу с данными. По умолчанию None.
         """
         self.movies_path = movies_path if movies_path else "data/movies.csv"
         self.ratings_path = ratings_path if ratings_path else "data/ratings.csv"
@@ -327,18 +328,6 @@ class Ratings:
             return f'word "ass" in name films in {count}'
 
 #----------------------------------------------------------------------------------------------------------#
-
-        def bonus_max_genres_films(self, n) -> dict:
-            genres_max = collections.defaultdict()
-            for movieid in self.moovies_dict.values():
-                title = list(movieid["title"].keys())[0]
-                genres_max[title] = len(movieid["genres"])
-                
-            return dict(sorted(genres_max.items(), 
-                          key=lambda x: x[1],
-                          reverse=True)[:n])
-            
-#------------------------------------------------------------------------------------------------------------#
     class Users(Movies):
 
         def __init__(self, movies_path, ratings_path):
@@ -400,13 +389,8 @@ class Ratings:
 #----------------------------------------------------------------------------------------------------------------------#
 
 class Movies:
-    """
-    Analyzing data from movies.csv
-    """
     def __init__(self, path_to_the_file):
-        """
-        Put here any fields that you think you will need.
-        """    
+          
         self.movies_path = path_to_the_file if path_to_the_file else "data/movies.csv"
         self.moovies_dict = {}
         self._load_movies_data()
@@ -477,8 +461,10 @@ class Movies:
         
     def dist_by_release(self):
         """
-        Метод возвращает dict или OrderedDict, где ключами являются годы, а значениями - количество. 
-        Вам нужно извлечь годы из заголовков. Отсортируйте их по количеству в порядке убывания.
+        Возвращает распределение фильмов по годам выпуска.
+        
+        Returns:
+            dict: {год: количество_фильмов}, отсортированный по убыванию количества
         """
         release_years_first = collections.defaultdict(int)
         for movieid in self.moovies_dict.values():
@@ -496,58 +482,113 @@ class Movies:
     
     def dist_by_genres(self):
         """
-        The method returns a dict where the keys are genres and the values are counts.
-     Sort it by counts descendingly.
-        """
-        genres_first = collections.defaultdict(int)
-        for movieid in
+        Метод возвращает словарь, где ключи - жанры, а значения - количество фильмов.
+        Сортировка по количеству фильмов в порядке убывания.
         
-        return genres
+        Returns:
+            dict: {жанр: количество}, отсортированный по убыванию количества
+        """
+        genres_count = collections.defaultdict(int)    
+        for movie_data in self.moovies_dict.values():
+            if isinstance(movie_data["genres"], str):
+                genres = movie_data["genres"].strip("[]").replace("'", "").split(", ")
+            else:
+                genres = movie_data["genres"]
+            for genre in genres:
+                if genre:  
+                    genres_count[genre] += 1
+        
+        sorted_genres = sorted(genres_count.items(), 
+                            key=lambda x: (-x[1], x[0]))
+        
+        return dict(sorted_genres)
+    
+#----------------------------------------------------------------------------------------------------------------------------#
         
     def most_genres(self, n):
         """
-        The method returns a dict with top-n movies where the keys are movie titles and 
-        the values are the number of genres of the movie. Sort it by numbers descendingly.
+        Возвращает топ-n фильмов с наибольшим количеством жанров.
+        
+        Args:
+            n (int): Количество фильмов для возврата
+            
+        Returns:
+            dict: {название_фильма: количество_жанров}, 
+                отсортированный по количеству жанров (убывание)
+                
+        Raises:
+            ValueError: Если n не положительное целое число
         """
-        return movies
+        if not isinstance(n, int) or n <= 0:
+            raise ValueError("n должно быть положительным целым числом")
+        
+        movies_with_genres = {}
+        
+        for movie_data in self.moovies_dict.values():
+
+            if isinstance(movie_data["genres"], str):
+                genres = movie_data["genres"].strip("[]").replace("'", "").split(", ")
+            else:
+                genres = movie_data["genres"]
+                
+            title = list(movie_data['title'].keys())[0]
+            
+            valid_genres = [g for g in genres if g]
+            
+            if valid_genres: 
+                movies_with_genres[title] = len(valid_genres)
+        
+        sorted_movies = sorted(movies_with_genres.items(),
+                            key=lambda x: (-x[1], x[0]))[:n]
+        
+        return dict(sorted_movies)
                         
 # class Test_ratings:
     
 
 def main():
-    # ratings = Ratings("data/movies.csv", "data/ratings.csv")
+    sys.excepthook = handle_exception   # ловим все ошибки которые не обработали
     
-    # # Использование методов
-    # print("Распределение фильмов по годам:")
-    # print(ratings.movies.dist_by_year())
+    ratings = Ratings("data/movies.csv", "data/ratings.csv")
     
-    # print("\nФильмы по количеству оценок:")
-    # print(ratings.movies.top_by_num_of_ratings(5))
+    print("Распределение фильмов по годам:")
+    print(ratings.movies.dist_by_year())
     
-    # print("\nФильмы по средней оценке:")
-    # print(ratings.movies.top_by_ratings(5, 'average')) # median
+    print("\nФильмы по количеству оценок:")
+    print(ratings.movies.top_by_num_of_ratings(5))
     
-    # print("\nСамые противоречивые фильмы:")
-    # print(ratings.movies.top_controversial(5))
+    print("\nФильмы по средней оценке:")
+    print(ratings.movies.top_by_ratings(5, 'average')) # median
     
-    # print("\n(бонус)Количество слова ass которое встречается в словах названий фильмов")
-    # print(ratings.movies.bonus_count_ass_in_name_film())
+    print("\nСамые противоречивые фильмы:")
+    print(ratings.movies.top_controversial(5))
     
-    # print("\n(бонус)Фильмы по количеству жанров, отсортированные от большего к меньшему")
-    # print(ratings.movies.bonus_max_genres_films(15))
+    print("\n(бонус)Количество слова ass которое встречается в словах названий фильмов")
+    print(ratings.movies.bonus_count_ass_in_name_film())
     
-    # # # Анализ пользователей
-    # users = Ratings.Users("data/movies.csv", "data/ratings.csv")
-    # print("\nПользователи по количеству оценок:")
-    # print(users.user_like())
+#-------------------------------------------------------------------------------------#    
+    users = Ratings.Users("data/movies.csv", "data/ratings.csv")
     
-    # print("\nПользователи по средней оценке:")
-    # print(users.user_controversial("average")) # median
+    print("\nПользователи по количеству оценок:")
+    print(users.user_like())
     
+    print("\nПользователи по средней оценке:")
+    print(users.user_controversial("average")) # median
+#--------------------------------------------------------------------------#    
     movie = Movies("data/movies.csv")
     
+    print("\nКоличество фильмов по годам:")
     print(movie.dist_by_release())
+    
+    print("\nКоличество жанров фильмов:")
+    print(movie.dist_by_genres())
+    
+    print("\nТоп фильмов с наибольшим количеством жанров")
+    print(movie.most_genres(5))
 
-if __name__ == '__main__':
+def handle_exception(exc_type, exc_value, exc_tracebook):
+    print(f'ОШИБОЧКА!!!!{exc_type} {exc_value}')
+
+if __name__ == '__main__':    
     main()
     # pytest.main([__file__, "-v"])
