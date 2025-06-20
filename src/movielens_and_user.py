@@ -2,9 +2,11 @@
 import os, sys, urllib, requests, json, collections, functools, datetime, re
 import pytest
 from bs4 import BeautifulSoup
+import tempfile
 
     
-    
+# PEP 257
+# PEP 8   
 class Ratings:
     """
     Анализирует данные из ratings.csv и movies.csv, предоставляет методы для работы с рейтингами фильмов.
@@ -77,26 +79,39 @@ class Ratings:
                         if count == flag:
                             break
                         count += 1
-                        parts = line.strip().split(',')
+                        
+                        in_quotes = False
+                        modified_line = []
+                        for char in line.strip():
+                            if char == '"':
+                                in_quotes = not in_quotes
+                            if char == ',' and in_quotes:
+                                modified_line.append('\t')  # Временная замена запятой внутри кавычек
+                            else:
+                                modified_line.append(char)
+                        modified_line = ''.join(modified_line)
+                        
+                        parts = modified_line.split(',')
                         if len(parts) != 3:
-                            print(f'Не верное количество данных в строке')
-                            print(f'{parts}')                                      # OTLADKA
-                            continue                                          # пропускаем, могут быть неточности в базе, из за этого обработку не фейлят, вообще это бы в лог засунуть
-                            
+                            print(f'Неверное количество данных в строке: {line}')
+                            continue
+                        
+                        title = parts[1].replace('\t', ',').strip('"') # Восстанавливаем запятые в названии
+                        
                         try:
                             movie_id = int(parts[0])
-                            title = parts[1].strip('"')
                             genres = parts[2].split('|')
                             
                             year_match = re.search(r'\((\d{4})\)', title)
                             year = int(year_match.group(1)) if year_match else None
                             
-                            self.moovies_dict[movie_id] = {                  # поздно понял что придумал хреновую структуру, переделывать влом...
+                            self.moovies_dict[movie_id] = {
                                 'title': {title: year},
                                 'genres': genres
                             }
-                        except ValueError:
-                            raise ValueError(f'Некорректные данные в файле')
+                        except ValueError as e:
+                            print(f'Некорректные данные в строке: {line}. Ошибка: {e}')
+                            continue
                             
             except Exception as e:
                 print(f"Ошибка загрузки movies.csv: {e}")
@@ -143,7 +158,7 @@ class Ratings:
                         count += 1
                         parts = line.strip().split(',')
                         if len(parts) != 4:
-                            print(f"parts")   # OTLADKA
+                            # print(f"parts")   # OTLADKA
                             continue
                             
                         try:
@@ -485,7 +500,7 @@ class Movies:
         try:
             count = 0
             if not os.path.isfile(self.movies_path):
-                raise FileNotFoundError(f"Файл не найден: {self.movies_path}")
+                raise FileNotFoundError(f"Файл не найден {self.movies_path}")
             
             with open(self.movies_path, "r", encoding="utf-8") as f:
                 first_line = f.readline().strip()
@@ -498,15 +513,28 @@ class Movies:
                     if count == flag:
                         break
                     count += 1
-                    parts = line.strip().split(',')
+                    
+                    in_quotes = False
+                    modified_line = []
+                    for char in line.strip():
+                        if char == '"':
+                            in_quotes = not in_quotes
+                        if char == ',' and in_quotes:
+                            modified_line.append('\t') 
+                        else:
+                            modified_line.append(char)
+                    modified_line = ''.join(modified_line)
+                    
+                    parts = modified_line.split(',')
                     if len(parts) != 3:
-                        print(parts)
+                        print(f'Неверное количество данных в строке: {line}')
                         continue
-                        
+                    
+                    title = parts[1].replace('\t', ',').strip('"') 
+                    
                     try:
                         movie_id = int(parts[0])
-                        title = str(parts[1].strip('"'))
-                        genres = str(parts[2].split('|'))
+                        genres = parts[2].split('|')
                         
                         year_match = re.search(r'\((\d{4})\)', title)
                         year = int(year_match.group(1)) if year_match else None
@@ -515,7 +543,8 @@ class Movies:
                             'title': {title: year},
                             'genres': genres
                         }
-                    except ValueError:
+                    except ValueError as e:
+                        print(f'Некорректные данные в строке: {line}. Ошибка: {e}')
                         continue
                         
         except Exception as e:
@@ -696,10 +725,368 @@ def main():
     
     print("\n(бонус)Фильмы в которых только 1 жанр")
     print(movie.bonus_single_genre_movies())   # их до**я вывожу только 5, можно передать аргумент в параметр метода
+    
+#--------------------------------------------------------------------------------------------------------------------------------#
+class Test_movies1:
+    """
+    Класс для тестирования всех методов работы с фильмами и пользователями
+    """
+    
+    @classmethod
+    def setup_class(cls):
+        """Инициализация тестовых данных"""
+        cls.movie = Movies("data/movies.csv")
+        cls.ratings = Ratings("data/movies.csv", "data/ratings.csv")
+        cls.users = Ratings.Users("data/movies.csv", "data/ratings.csv")
+    
+    # Тесты для класса Movies
+    @staticmethod
+    def test_movies_dist_by_release():
+        """Тест метода dist_by_release() класса Movies"""
+        movie = Movies("data/movies.csv")
+        result = movie.dist_by_release()
+        
+        assert isinstance(result, dict)
+        assert all(isinstance(k, int) for k in result.keys())
+        assert all(isinstance(v, int) for v in result.values())
+        assert list(result.values()) == sorted(result.values(), reverse=True)
+
+    @staticmethod
+    def test_movies_dist_by_genres():
+        """Тест метода dist_by_genres() класса Movies"""
+        movie = Movies("data/movies.csv")
+        result = movie.dist_by_genres()
+        
+        assert isinstance(result, dict)
+        assert all(isinstance(k, str) for k in result.keys())
+        assert all(isinstance(v, int) for v in result.values())
+        assert list(result.values()) == sorted(result.values(), reverse=True)
+
+    @staticmethod
+    def test_movies_most_genres():
+        """Тест метода most_genres() класса Movies"""
+        movie = Movies("data/movies.csv")
+        result = movie.most_genres(5)
+        
+        assert isinstance(result, dict)
+        assert len(result) == 5
+        assert list(result.values()) == sorted(result.values(), reverse=True)
+        
+        try:
+            movie.most_genres(-1)
+            assert False
+        except ValueError:
+            pass
+
+    @staticmethod
+    def test_movies_bonus_single_genre():
+        """Тест бонусного метода bonus_single_genre_movies() класса Movies"""
+        movie = Movies("data/movies.csv")
+        result = movie.bonus_single_genre_movies()
+        
+        assert isinstance(result, dict)
+        assert all(isinstance(v, str) for v in result.values())
+
+    # Тесты для Ratings.Movies
+    @staticmethod
+    def test_ratings_movies_dist_by_year():
+        """Тест метода dist_by_year() класса Ratings.Movies"""
+        ratings = Ratings("data/movies.csv", "data/ratings.csv")
+        result = ratings.movies.dist_by_year()
+        
+        assert isinstance(result, dict)
+        assert len(result) <= 5
+        assert list(result.keys()) == sorted(result.keys(), reverse=True)
+
+    @staticmethod
+    def test_ratings_movies_dist_by_rating():
+        """Тест метода dist_by_rating() класса Ratings.Movies"""
+        ratings = Ratings("data/movies.csv", "data/ratings.csv")
+        result = ratings.movies.dist_by_rating()
+        
+        assert isinstance(result, dict)
+        assert list(result.keys()) == sorted(result.keys())
+
+    @staticmethod
+    def test_ratings_movies_top_by_num_of_ratings():
+        """Тест метода top_by_num_of_ratings() класса Ratings.Movies"""
+        ratings = Ratings("data/movies.csv", "data/ratings.csv")
+        result = ratings.movies.top_by_num_of_ratings(5)
+        
+        assert isinstance(result, dict)
+        assert len(result) == 5
+        assert list(result.values()) == sorted(result.values(), reverse=True)
+
+    @staticmethod
+    def test_ratings_movies_top_by_ratings():
+        """Тест метода top_by_ratings() класса Ratings.Movies"""
+        ratings = Ratings("data/movies.csv", "data/ratings.csv")
+        
+        # Тест для average
+        result_avg = ratings.movies.top_by_ratings(5, 'average')
+        assert isinstance(result_avg, dict)
+        assert len(result_avg) == 5
+        assert list(result_avg.values()) == sorted(result_avg.values(), reverse=True)
+        
+        # Тест для median
+        result_med = ratings.movies.top_by_ratings(5, 'median')
+        assert isinstance(result_med, dict)
+        assert len(result_med) == 5
+        
+        # Тест для неверного параметра
+        try:
+            ratings.movies.top_by_ratings(5, 'invalid')
+            assert False
+        except ValueError:
+            pass
+
+    @staticmethod
+    def test_ratings_movies_top_controversial():
+        """Тест метода top_controversial() класса Ratings.Movies"""
+        ratings = Ratings("data/movies.csv", "data/ratings.csv")
+        result = ratings.movies.top_controversial(5)
+        
+        assert isinstance(result, dict)
+        assert len(result) == 5
+        assert list(result.values()) == sorted(result.values(), reverse=True)
+
+    @staticmethod
+    def test_ratings_movies_bonus_few_ratings():
+        """Тест бонусного метода bonus_movies_with_few_ratings() класса Ratings.Movies"""
+        ratings = Ratings("data/movies.csv", "data/ratings.csv")
+        result = ratings.movies.bonus_movies_with_few_ratings(2)
+        
+        assert isinstance(result, dict)
+        assert all(v <= 2 for v in result.values())
+        assert list(result.values()) == sorted(result.values())
+
+    # Тесты для Ratings.Users
+    @staticmethod
+    def test_ratings_users_user_like():
+        """Тест метода user_like() класса Ratings.Users"""
+        users = Ratings.Users("data/movies.csv", "data/ratings.csv")
+        result = users.user_like()
+        
+        assert isinstance(result, dict)
+        assert list(result.values()) == sorted(result.values(), reverse=True)
+
+    @staticmethod
+    def test_ratings_users_user_controversial():
+        """Тест метода user_controversial() класса Ratings.Users"""
+        users = Ratings.Users("data/movies.csv", "data/ratings.csv")
+        
+        # Тест для average
+        result_avg = users.user_controversial('average')
+        assert isinstance(result_avg, dict)
+        assert list(result_avg.values()) == sorted(result_avg.values(), reverse=True)
+        
+        # Тест для median
+        result_med = users.user_controversial('median')
+        assert isinstance(result_med, dict)
+        
+        # Тест для неверного параметра
+        try:
+            users.user_controversial('invalid')
+            assert False
+        except ValueError:
+            pass
+
+    @staticmethod
+    def test_ratings_users_user_top_variance():
+        """Тест метода user_top_variance() класса Ratings.Users"""
+        users = Ratings.Users("data/movies.csv", "data/ratings.csv")
+        result = users.user_top_variance(5)
+        
+        assert isinstance(result, dict)
+        assert len(result) == 5
+        assert list(result.values()) == sorted(result.values(), reverse=True)
+
+    @staticmethod
+    def test_ratings_users_bonus_favorite_word():
+        """Тест бонусного метода bonus_user_favorite_word() класса Ratings.Users"""
+        users = Ratings.Users("data/movies.csv", "data/ratings.csv")
+        result = users.bonus_user_favorite_word('love')
+        
+        assert isinstance(result, dict)
+        assert list(result.values()) == sorted(result.values(), reverse=True)
+
+#-------------------------------------------------------------------------------------------------------------#
+
+class Test_movies:
+    """
+    Класс для тестирования всех методов работы с фильмами и пользователями
+    с использованием данных в памяти и проверкой конкретных значений
+    """
+    
+    @pytest.fixture
+    def ratings_data(self):
+        """Фикстура с тестовыми данными для ratings.csv в памяти"""
+        data = """userId,movieId,rating,timestamp
+1,1,4.0,964982703
+1,3,4.0,964981247
+1,6,4.0,964982224
+1,110,4.0,964982176
+2,1,3.0,964982400
+2,2,5.0,964981176
+2,4,3.0,964982409
+3,1,3.0,964982413
+3,2,4.0,964981179
+3,4,5.0,964982416
+4,1,2.0,964982419
+4,2,3.0,964981182
+4,3,3.0,964982422
+5,1,5.0,964982425
+5,2,2.0,964981185
+5,5,3.0,964982428
+"""
+        # Создаем временный файл в памяти
+        with open('test_ratings.csv', 'w') as f:
+            f.write(data)
+        yield 'test_ratings.csv'
+        # Удаляем временный файл после использования
+        if os.path.exists('test_ratings.csv'):
+            os.remove('test_ratings.csv')
+    
+    @pytest.fixture
+    def movies_data(self):
+        """Фикстура с тестовыми данными для movies.csv в памяти"""
+        data = """movieId,title,genres
+1,Toy Story (1995),Animation|Children
+2,Jumanji (1995),Adventure|Children
+3,Grumpier Old Men (1995),Comedy|Romance
+4,Waiting to Exhale (1995),Comedy|Drama
+5,Father of the Bride Part II (1995),Comedy
+6,Heat (1995),Action|Crime
+110,Braveheart (1995),Action|Drama|War
+"""
+        # Создаем временный файл в памяти
+        with open('test_movies.csv', 'w') as f:
+            f.write(data)
+        yield 'test_movies.csv'
+        # Удаляем временный файл после использования
+        if os.path.exists('test_movies.csv'):
+            os.remove('test_movies.csv')
+    
+    @pytest.fixture
+    def ratings_instance(self, ratings_data, movies_data):
+        """Фикстура для экземпляра Ratings"""
+        return Ratings(movies_data, ratings_data)
+    
+    @pytest.fixture
+    def movies_instance(self, movies_data):
+        """Фикстура для экземпляра Movies"""
+        return Movies(movies_data)
+    
+    @pytest.fixture
+    def users_instance(self, ratings_data, movies_data):
+        """Фикстура для экземпляра Users"""
+        return Ratings.Users(movies_data, ratings_data)
+
+    # Тесты для класса Movies
+    def test_movies_dist_by_release(self, movies_instance):
+        """Тест метода dist_by_release() класса Movies"""
+        result = movies_instance.dist_by_release()
+        assert isinstance(result, dict)
+        assert result == {1995: 7}  # Все фильмы из тестовых данных 1995 года
+        
+    def test_movies_dist_by_genres(self, movies_instance):
+        """Тест метода dist_by_genres() класса Movies"""
+        result = movies_instance.dist_by_genres()
+        assert isinstance(result, dict)
+        assert result['Comedy'] == 3
+        assert result['Children'] == 2
+        assert result['Action'] == 2
+        
+    def test_movies_bonus_single_genre(self, movies_instance):
+        """Тест бонусного метода bonus_single_genre_movies() класса Movies"""
+        result = movies_instance.bonus_single_genre_movies()
+        
+        assert isinstance(result, dict)
+        assert 'Father of the Bride Part II (1995)' in result
+        assert result['Father of the Bride Part II (1995)'] == 'Comedy'
+
+    # Тесты для Ratings.Movies
+    def test_ratings_movies_dist_by_year(self, ratings_instance):
+        """Тест метода dist_by_year() класса Ratings.Movies"""
+        result = ratings_instance.movies.dist_by_year()
+        
+        assert isinstance(result, dict)
+        assert result == {1995: 7}  
+        
+    def test_ratings_movies_dist_by_rating(self, ratings_instance):
+        """Тест метода dist_by_rating() класса Ratings.Movies"""
+        result = ratings_instance.movies.dist_by_rating()
+        
+        assert isinstance(result, dict)
+        assert result[4.0] == 5
+        assert result[5.0] == 3
+        
+    def test_ratings_movies_top_by_num_of_ratings(self, ratings_instance):
+        """Тест метода top_by_num_of_ratings() класса Ratings.Movies"""
+        result = ratings_instance.movies.top_by_num_of_ratings(3)
+        
+        assert isinstance(result, dict)
+        assert list(result.keys()) == ['Toy Story (1995)', 'Jumanji (1995)', 'Grumpier Old Men (1995)']
+        assert list(result.values()) == [5, 4, 2] 
+        
+    def test_ratings_movies_top_by_ratings_avg(self, ratings_instance):
+        """Тест метода top_by_ratings(average) класса Ratings.Movies"""
+        result = ratings_instance.movies.top_by_ratings(3, 'average')
+        
+        assert isinstance(result, dict)
+        assert 'Waiting to Exhale (1995)' in result
+        assert result['Waiting to Exhale (1995)'] == 4.0
+        
+    def test_ratings_movies_top_controversial(self, ratings_instance):
+        """Тест метода top_controversial() класса Ratings.Movies"""
+        result = ratings_instance.movies.top_controversial(2)
+        
+        assert isinstance(result, dict)
+        assert 'Jumanji (1995)' in result
+        assert result['Jumanji (1995)'] == pytest.approx(1.25, 0.01)
+        
+    def test_ratings_movies_bonus_few_ratings(self, ratings_instance):
+        """Тест бонусного метода bonus_movies_with_few_ratings() класса Ratings.Movies"""
+        result = ratings_instance.movies.bonus_movies_with_few_ratings(2)
+        
+        assert isinstance(result, dict)
+        assert 'Heat (1995)' in result
+        assert result['Heat (1995)'] == 1
+
+    # Тесты для Ratings.Users
+    def test_ratings_users_user_like(self, users_instance):
+        """Тест метода user_like() класса Ratings.Users"""
+        result = users_instance.user_like()
+        
+        assert isinstance(result, dict)
+        assert result == {1: 4, 2: 3, 3: 3, 4: 3, 5: 3}
+        
+    def test_ratings_users_user_controversial_avg(self, users_instance):
+        """Тест метода user_controversial(average) класса Ratings.Users"""
+        result = users_instance.user_controversial('average')
+        
+        assert isinstance(result, dict)
+        assert result[1] == 4.0
+        assert result[3] == 4.0
+        
+    def test_ratings_users_user_top_variance(self, users_instance):
+        """Тест метода user_top_variance() класса Ratings.Users"""
+        result = users_instance.user_top_variance(2)
+        
+        assert isinstance(result, dict)
+        assert 5 in result
+        assert result[5] == pytest.approx(1.55, 0.01)
+        
+    def test_ratings_users_bonus_favorite_word(self, users_instance):
+        """Тест бонусного метода bonus_user_favorite_word() класса Ratings.Users"""
+        result = users_instance.bonus_user_favorite_word('Story')
+        
+        assert isinstance(result, dict)
+        assert result == {1: 1, 2: 1, 3: 1, 4: 1, 5: 1}
 
 def handle_exception(exc_type, exc_value, exc_tracebook):
     print(f'ОШИБОЧКА!!!!{exc_type} {exc_value}')
 
 if __name__ == '__main__':    
-    main()
-    # pytest.main([__file__, "-v"])
+    # main()
+    pytest.main([__file__, "-v"])
