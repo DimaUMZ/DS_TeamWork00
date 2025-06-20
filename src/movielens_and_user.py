@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import os, sys, urllib, requests, json, collections, functools, datetime, re
-#import pytest
+import pytest
 from bs4 import BeautifulSoup
 
     
@@ -49,7 +49,7 @@ class Ratings:
             
 #---------------------------------------------------------------------------------------------------------------------------# 
         
-        def _load_movies_data(self):
+        def _load_movies_data(self, flag = 1000):
             """
             Загружает данные о фильмах из файла в moovies_dict.
             
@@ -61,6 +61,7 @@ class Ratings:
                 ValueError: Если данные в файле некорректны
             """
             try:
+                count = 0
                 if not os.path.isfile(self.movies_path):
                     raise FileNotFoundError(f"Файл не найден: {self.movies_path}")
                 
@@ -71,7 +72,10 @@ class Ratings:
                     if not has_header:
                         f.seek(0)
                         
-                    for line in f:
+                    for line in f:                        
+                        if count == flag:
+                            break
+                        count += 1
                         parts = line.strip().split(',')
                         if len(parts) != 3:
                             continue
@@ -82,7 +86,7 @@ class Ratings:
                             genres = parts[2].split('|')
                             
                             year_match = re.search(r'\((\d{4})\)', title)
-                            year = year_match.group(1) if year_match else None
+                            year = int(year_match.group(1)) if year_match else None
                             
                             self.moovies_dict[movie_id] = {
                                 'title': {title: year},
@@ -107,7 +111,7 @@ class Ratings:
 
 #-------------------------------------------------------------------------------------------------#     
 
-        def _load_ratings_data(self):
+        def _load_ratings_data(self, flag = 1000):
             """
             Загружает данные о рейтингах из файла в ratings_dict.
             
@@ -118,6 +122,7 @@ class Ratings:
                 FileNotFoundError: Если файл не найден
                 ValueError: Если данные в файле некорректны
             """
+            count = 0
             try:
                 if not os.path.isfile(self.ratings_path):
                     raise FileNotFoundError(f"Файл не найден: {self.ratings_path}")
@@ -130,6 +135,9 @@ class Ratings:
                         f.seek(0)
                         
                     for line in f:
+                        if count == flag:
+                            break
+                        count += 1
                         parts = line.strip().split(',')
                         if len(parts) != 4:
                             continue
@@ -298,7 +306,7 @@ class Ratings:
             movie_variances = {}
             for movie_id, ratings in movie_ratings.items():
                 if movie_id in self.moovies_dict and len(ratings) > 1:
-                    title = list(self.moovies_dict[movie_id]['title'].keys())[0]   # что бы список не выводился
+                    title = list(self.moovies_dict[movie_id]['title'].keys())[0]
                     mean = sum(ratings) / len(ratings)
                     sum_sq_dev = sum((x - mean) ** 2 for x in ratings)
                     variance = sum_sq_dev / len(ratings)
@@ -310,6 +318,27 @@ class Ratings:
             
             return top_movies
 #----------------------------------------------------------------------------------------------------------#
+        def bonus_count_ass_in_name_film(self) -> str:
+            count = 0
+            for movieid in self.moovies_dict.values():
+                title = list(movieid["title"].keys())[0]
+                if 'ass' in title.lower():
+                    count += 1
+            return f'word "ass" in name films in {count}'
+
+#----------------------------------------------------------------------------------------------------------#
+
+        def bonus_max_genres_films(self, n) -> dict:
+            genres_max = collections.defaultdict()
+            for movieid in self.moovies_dict.values():
+                title = list(movieid["title"].keys())[0]
+                genres_max[title] = len(movieid["genres"])
+                
+            return dict(sorted(genres_max.items(), 
+                          key=lambda x: x[1],
+                          reverse=True)[:n])
+            
+#------------------------------------------------------------------------------------------------------------#
     class Users(Movies):
 
         def __init__(self, movies_path, ratings_path):
@@ -367,33 +396,158 @@ class Ratings:
             return dict(sorted(user_scores.items(), 
                              key=lambda x: x[1], 
                              reverse=True))
-                        
+            
+#----------------------------------------------------------------------------------------------------------------------#
 
+class Movies:
+    """
+    Analyzing data from movies.csv
+    """
+    def __init__(self, path_to_the_file):
+        """
+        Put here any fields that you think you will need.
+        """    
+        self.movies_path = path_to_the_file if path_to_the_file else "data/movies.csv"
+        self.moovies_dict = {}
+        self._load_movies_data()
+        
+#----------------------------------------------------------------------------------------------------------------------#
+    
+    def _load_movies_data(self, flag = 1000):
+        """
+        Загружает данные о фильмах из файла в moovies_dict.
+        
+        Формат данных:
+            {movie_id: {'title': {title: year}, 'genres': [genre1, genre2, ...]}}
+        
+        Raises:
+            FileNotFoundError: Если файл не найден
+            ValueError: Если данные в файле некорректны
+        """
+        try:
+            count = 0
+            if not os.path.isfile(self.movies_path):
+                raise FileNotFoundError(f"Файл не найден: {self.movies_path}")
+            
+            with open(self.movies_path, "r", encoding="utf-8") as f:
+                first_line = f.readline().strip()
+                has_header = first_line == 'movieId,title,genres'
+                
+                if not has_header:
+                    f.seek(0)
+                    
+                for line in f:                        
+                    if count == flag:
+                        break
+                    count += 1
+                    parts = line.strip().split(',')
+                    if len(parts) != 3:
+                        continue
+                        
+                    try:
+                        movie_id = int(parts[0])
+                        title = str(parts[1].strip('"'))
+                        genres = str(parts[2].split('|'))
+                        
+                        year_match = re.search(r'\((\d{4})\)', title)
+                        year = int(year_match.group(1)) if year_match else None
+                        
+                        self.moovies_dict[movie_id] = {
+                            'title': {title: year},
+                            'genres': genres
+                        }
+                    except ValueError:
+                        continue
+                        
+        except Exception as e:
+            print(f"Ошибка загрузки movies.csv: {e}")
+            raise
+
+    @functools.cached_property
+    def cached_movies_data(self):
+        """
+        Возвращает кэшированную версию moovies_dict.
+        
+        Returns:
+            dict: Копия moovies_dict
+        """
+        return dict(self.moovies_dict) 
+    
+#--------------------------------------------------------------------------------------------------------------------------#      
+        
+    def dist_by_release(self):
+        """
+        Метод возвращает dict или OrderedDict, где ключами являются годы, а значениями - количество. 
+        Вам нужно извлечь годы из заголовков. Отсортируйте их по количеству в порядке убывания.
+        """
+        release_years_first = collections.defaultdict(int)
+        for movieid in self.moovies_dict.values():
+            year = list(movieid['title'].values())[0]
+            if year is not None:
+                release_years_first[year] += 1
+        release_years = dict(sorted(
+            release_years_first.items(),
+            key=lambda x: (-x[1], x[0])
+        ))    
+            
+        return release_years
+    
+#----------------------------------------------------------------------------------------------------------------------------------#
+    
+    def dist_by_genres(self):
+        """
+        The method returns a dict where the keys are genres and the values are counts.
+     Sort it by counts descendingly.
+        """
+        genres_first = collections.defaultdict(int)
+        for movieid in
+        
+        return genres
+        
+    def most_genres(self, n):
+        """
+        The method returns a dict with top-n movies where the keys are movie titles and 
+        the values are the number of genres of the movie. Sort it by numbers descendingly.
+        """
+        return movies
+                        
+# class Test_ratings:
+    
 
 def main():
-    # Инициализация с указанием путей к файлам
-    ratings = Ratings("data/movies.csv", "data/ratings.csv")
+    # ratings = Ratings("data/movies.csv", "data/ratings.csv")
     
-    # Примеры использования методов
-    print("Распределение фильмов по годам:")
-    print(ratings.movies.dist_by_year())
+    # # Использование методов
+    # print("Распределение фильмов по годам:")
+    # print(ratings.movies.dist_by_year())
     
-    print("\nТоп-5 фильмов по количеству оценок:")
-    print(ratings.movies.top_by_num_of_ratings(5))
+    # print("\nФильмы по количеству оценок:")
+    # print(ratings.movies.top_by_num_of_ratings(5))
     
-    print("\nТоп-5 фильмов по средней оценке:")
-    print(ratings.movies.top_by_ratings(5, 'average'))
+    # print("\nФильмы по средней оценке:")
+    # print(ratings.movies.top_by_ratings(5, 'average')) # median
     
-    print("\nТоп-5 самых противоречивых фильмов:")
-    print(ratings.movies.top_controversial(5))
+    # print("\nСамые противоречивые фильмы:")
+    # print(ratings.movies.top_controversial(5))
     
-    # Анализ пользователей
-    users = Ratings.Users("data/movies.csv", "data/ratings.csv")
-    print("\nТоп-5 пользователей по количеству оценок:")
-    print(dict(list(users.user_like().items())[:5]))
+    # print("\n(бонус)Количество слова ass которое встречается в словах названий фильмов")
+    # print(ratings.movies.bonus_count_ass_in_name_film())
     
-    print("\nТоп-5 пользователей по средней оценке:")
-    print(dict(list(users.user_controversial('average').items())[:5]))
+    # print("\n(бонус)Фильмы по количеству жанров, отсортированные от большего к меньшему")
+    # print(ratings.movies.bonus_max_genres_films(15))
+    
+    # # # Анализ пользователей
+    # users = Ratings.Users("data/movies.csv", "data/ratings.csv")
+    # print("\nПользователи по количеству оценок:")
+    # print(users.user_like())
+    
+    # print("\nПользователи по средней оценке:")
+    # print(users.user_controversial("average")) # median
+    
+    movie = Movies("data/movies.csv")
+    
+    print(movie.dist_by_release())
 
 if __name__ == '__main__':
     main()
+    # pytest.main([__file__, "-v"])
