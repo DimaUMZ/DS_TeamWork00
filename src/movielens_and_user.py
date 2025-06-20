@@ -64,7 +64,7 @@ class Ratings:
             try:
                 count = 0
                 if not os.path.isfile(self.movies_path):
-                    raise FileNotFoundError(f"Файл не найден: {self.movies_path}")
+                    raise FileNotFoundError(f"Файл не найден {self.movies_path}")
                 
                 with open(self.movies_path, "r", encoding="utf-8") as f:
                     first_line = f.readline().strip()
@@ -79,7 +79,9 @@ class Ratings:
                         count += 1
                         parts = line.strip().split(',')
                         if len(parts) != 3:
-                            continue
+                            print(f'Не верное количество данных в строке')
+                            print(f'{parts}')                                      # OTLADKA
+                            continue                                          # пропускаем, могут быть неточности в базе, из за этого обработку не фейлят, вообще это бы в лог засунуть
                             
                         try:
                             movie_id = int(parts[0])
@@ -89,12 +91,12 @@ class Ratings:
                             year_match = re.search(r'\((\d{4})\)', title)
                             year = int(year_match.group(1)) if year_match else None
                             
-                            self.moovies_dict[movie_id] = {
+                            self.moovies_dict[movie_id] = {                  # поздно понял что придумал хреновую структуру, переделывать влом...
                                 'title': {title: year},
                                 'genres': genres
                             }
                         except ValueError:
-                            continue
+                            raise ValueError(f'Некорректные данные в файле')
                             
             except Exception as e:
                 print(f"Ошибка загрузки movies.csv: {e}")
@@ -141,6 +143,7 @@ class Ratings:
                         count += 1
                         parts = line.strip().split(',')
                         if len(parts) != 4:
+                            print(f"parts")   # OTLADKA
                             continue
                             
                         try:
@@ -319,13 +322,32 @@ class Ratings:
             
             return top_movies
 #----------------------------------------------------------------------------------------------------------#
-        def bonus_count_ass_in_name_film(self) -> str:
-            count = 0
-            for movieid in self.moovies_dict.values():
-                title = list(movieid["title"].keys())[0]
-                if 'ass' in title.lower():
-                    count += 1
-            return f'word "ass" in name films in {count}'
+
+        def bonus_movies_with_few_ratings(self, max_ratings=2):
+            """
+            Возвращает словарь фильмов с количеством оценок меньше указанного значения.
+            
+            Args:
+                max_ratings (int): Максимальное количество оценок для включения в список (по умолчанию 2)
+                
+            Returns:
+                dict: {название_фильма: количество_оценок}, 
+                      отсортированный по количеству оценок (по возрастанию)
+            """
+            movie_ratings_count = collections.defaultdict(int)
+            
+            for ratings in self.ratings_dict.values():
+                for rating_data in ratings:
+                    movie_id = rating_data['movie_id']
+                    movie_ratings_count[movie_id] += 1
+            
+            result = {}
+            for movie_id, count in movie_ratings_count.items():
+                if count <= max_ratings and movie_id in self.moovies_dict:
+                    title = list(self.moovies_dict[movie_id]['title'].keys())[0]
+                    result[title] = count
+            
+            return dict(sorted(result.items(), key=lambda item: item[1])[:5])
 
 #----------------------------------------------------------------------------------------------------------#
     class Users(Movies):
@@ -386,6 +408,58 @@ class Ratings:
                              key=lambda x: x[1], 
                              reverse=True))
             
+#-------------------------------------------------------------------------------------------------------------------------------#
+
+        def user_top_variance(self, n):
+                """
+                Returns топ-n пользователей с наибольшей разницей в рейтингах.
+                
+                Args:
+                    n (int): Количество пользователей, которые должны вернуться
+                    
+                Returns:
+                    dict: {user_id: variance}, сортировка по дисперсии в порядке убывания
+                """
+                user_variances = {}
+                for user_id, ratings in self.ratings_dict.items():
+                    if len(ratings) < 2:
+                        continue  
+                    rating_values = [r['rating'] for r in ratings]
+                    mean = sum(rating_values) / len(rating_values)
+                    variance = sum((x - mean) ** 2 for x in rating_values) / len(rating_values)
+                    user_variances[user_id] = round(variance, 2)
+                
+                return dict(sorted(user_variances.items(), 
+                            key=lambda x: x[1], 
+                            reverse=True)[:n])
+                
+#---------------------------------------------------------------------------------------------------------------------------------#
+
+        def bonus_user_favorite_word(self, word='ass'):
+                """
+                Подсчитывает, сколько раз определенное слово встречается в названиях фильмов, оцененных каждым пользователем.
+                
+                Args:
+                    word (str): слово для поиска в названиях фильмов.
+                    
+                Returns:
+                    dict: {user_id: count}, отсортированный по количеству в порядке убывания
+                """
+                user_word_counts = collections.defaultdict(int)
+                word = word.lower()
+                
+                for user_id, ratings in self.ratings_dict.items():
+                    for rating in ratings:
+                        movie_id = rating['movie_id']
+                        if movie_id in self.moovies_dict:
+                            title = list(self.moovies_dict[movie_id]['title'].keys())[0].lower()
+                            if word in title:
+                                user_word_counts[user_id] += 1
+                
+                return dict(sorted(user_word_counts.items(),
+                                key=lambda x: x[1],
+                                reverse=True))
+            
 #----------------------------------------------------------------------------------------------------------------------#
 
 class Movies:
@@ -426,6 +500,7 @@ class Movies:
                     count += 1
                     parts = line.strip().split(',')
                     if len(parts) != 3:
+                        print(parts)
                         continue
                         
                     try:
@@ -542,12 +617,38 @@ class Movies:
                             key=lambda x: (-x[1], x[0]))[:n]
         
         return dict(sorted_movies)
+    
+#-------------------------------------------------------------------------------------------------------------------#
+
+    def bonus_single_genre_movies(self, n=5):
+        """
+        Возвращает словарь фильмов, у которых только один жанр.
+        
+        Returns:
+            dict: {название_фильма: жанр}, отсортированный по названиям фильмов
+        """
+        single_genre_movies = {}
+        
+        for movie_data in self.moovies_dict.values():
+            if isinstance(movie_data["genres"], str):
+                genres = movie_data["genres"].strip("[]").replace("'", "").split(", ")
+            else:
+                genres = movie_data["genres"]
+            
+            valid_genres = [g for g in genres if g]
+            
+            if len(valid_genres) == 1:
+                title = list(movie_data['title'].keys())[0]
+                single_genre_movies[title] = valid_genres[0]
+        
+        return dict(sorted(single_genre_movies.items())[:n])  
+    
                         
 # class Test_ratings:
     
 
 def main():
-    sys.excepthook = handle_exception   # ловим все ошибки которые не обработали
+    sys.excepthook = handle_exception   # ловим все ошибки которые не обработали(малоли)
     
     ratings = Ratings("data/movies.csv", "data/ratings.csv")
     
@@ -563,8 +664,8 @@ def main():
     print("\nСамые противоречивые фильмы:")
     print(ratings.movies.top_controversial(5))
     
-    print("\n(бонус)Количество слова ass которое встречается в словах названий фильмов")
-    print(ratings.movies.bonus_count_ass_in_name_film())
+    print("\n(бонус)Фильмы с самым маленьким колическом оценок")
+    print(ratings.movies.bonus_movies_with_few_ratings(5))  # Можно передать количество оценок, установлено 2
     
 #-------------------------------------------------------------------------------------#    
     users = Ratings.Users("data/movies.csv", "data/ratings.csv")
@@ -574,6 +675,13 @@ def main():
     
     print("\nПользователи по средней оценке:")
     print(users.user_controversial("average")) # median
+    
+    print("\nТоп пользователей с наибольшей разницей в рейтингах.")
+    print(users.user_top_variance(5))    
+    
+    print(f"\n(бонус)Подсчитывает, сколько раз определенное слово встречается в названиях фильмов, оцененных каждым пользователем.")
+    print(users.bonus_user_favorite_word())    # можно передать слово для поиска
+    
 #--------------------------------------------------------------------------#    
     movie = Movies("data/movies.csv")
     
@@ -585,6 +693,9 @@ def main():
     
     print("\nТоп фильмов с наибольшим количеством жанров")
     print(movie.most_genres(5))
+    
+    print("\n(бонус)Фильмы в которых только 1 жанр")
+    print(movie.bonus_single_genre_movies())   # их до**я вывожу только 5, можно передать аргумент в параметр метода
 
 def handle_exception(exc_type, exc_value, exc_tracebook):
     print(f'ОШИБОЧКА!!!!{exc_type} {exc_value}')
