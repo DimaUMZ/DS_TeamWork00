@@ -672,62 +672,295 @@ class Movies:
         
         return dict(sorted(single_genre_movies.items())[:n])  
     
-                        
-# class Test_ratings:
+#-------------------------------------------------TAGS------------------------------------------------------------------------------#                       
+class Tags:
+    """
+    Класс для работы с тегами фильмов из файла tags.csv.
     
+    Позволяет анализировать теги по различным критериям:
+    - количеству слов в теге
+    - длине тега в символах
+    - популярности тегов
+    - поиску тегов по ключевым словам
+    
+    Attributes:
+        records (list): Список словарей с загруженными данными о тегах
+        tags_stats (defaultdict): Статистика по тегам (количество слов, символов, популярность)
+        movie_tags (defaultdict): Сопоставление movieId с соответствующими тегами
+    """    
+    def __init__(self, path_to_the_file, limit=1000):
+        """
+        Инициализирует объект Tags и загружает данные из файла.
+        
+        Args:
+            path_to_the_file (str): Путь к файлу tags.csv
+            limit (int, optional): Максимальное количество записей для загрузки. По умолчанию 1000.
+            
+        Raises:
+            FileNotFoundError: Если файл не существует
+            ValueError: Если файл имеет неверную кодировку или не содержит данных
+            RuntimeError: При ошибках чтения файла
+        """
+        if not os.path.isfile(path_to_the_file):
+            raise FileNotFoundError(f"The file {path_to_the_file} does not exist")
+        
+        self.records = self._load_data(path_to_the_file, limit)
+        self.tags_stats = collections.defaultdict(lambda: {'word_count': 0, 'char_count': 0, 'popularity': 0})
+        self.movie_tags = collections.defaultdict(set)
+        self._process_data()
+
+#----------------------------------------------------------------------------------------------------------------------------------#
+    
+    def _load_data(self, file_path, limit):
+        """
+        Внутренний метод для загрузки данных из CSV-файла.
+        
+        Args:
+            file_path (str): Путь к файлу
+            limit (int): Лимит записей для загрузки
+            
+        Returns:
+            list: Список словарей с данными о тегах
+            
+        Raises:
+            ValueError: Если файл содержит неверные данные или пуст
+        """
+        records = []
+        line_count = 0
+    
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+            
+                first_line = f.readline().strip()
+                line_count += 1
+                parts = first_line.split(',')
+            
+                is_header = not parts[0].strip().isdigit()
+            
+                if not is_header and len(parts) >= 3:
+                    records.append({
+                        'userId': parts[0].strip(),
+                        'movieId': parts[1].strip(),
+                        'tag': parts[2].strip()
+                    })
+            
+                for line in f:
+                    line_count += 1
+                    if len(records) >= limit:
+                        break
+                
+                    line = line.strip()
+                    if not line: 
+                        continue
+                
+                    parts = line.split(',')
+                    if len(parts) >= 3:
+                        records.append({
+                            'userId': parts[0].strip(),
+                            'movieId': parts[1].strip(),
+                            'tag': parts[2].strip()
+                        })
+    
+        except UnicodeDecodeError:
+            raise ValueError(f"File {file_path} must be UTF-8 encoded")
+        except Exception as e:
+            raise RuntimeError(f"Error reading file {file_path}: {str(e)}")
+    
+        if not records:
+            raise ValueError(f"No valid data found in {file_path}")
+    
+        return records
+    
+#------------------------------------------------------------------------------------------------------------------------------------#
+
+    def _process_data(self):
+        """
+        Внутренний метод для обработки загруженных данных.
+        Заполняет словари tags_stats и movie_tags.
+        """
+        for record in self.records:
+            tag = record.get('tag', '').strip()
+            movie_id = record.get('movieId')
+            
+            if not tag:
+                continue
+                
+            if tag not in self.tags_stats:
+                self.tags_stats[tag] = {
+                    'word_count': len(tag.split()),
+                    'char_count': len(tag),
+                    'popularity': 0
+                }
+            self.tags_stats[tag]['popularity'] += 1
+            
+            self.movie_tags[movie_id].add(tag)
+
+#-------------------------------------------------------------------------------------------------------------#                
+        
+    def most_words(self, n) -> dict:
+        """
+        Возвращает топ-n тегов с наибольшим количеством слов.
+        
+        Args:
+            n (int): Количество тегов для возврата
+            
+        Returns:
+            dict: {тег: количество_слов}, отсортированный по убыванию количества слов
+        """
+        tags = {tag: stats['word_count'] for tag, stats in self.tags_stats.items()}
+        big_tags = dict(sorted(tags.items(), key=lambda x: (-x[1], x[0]))[:n])
+        
+        return big_tags
+    
+#--------------------------------------------------------------------------------------------------------------#
+
+    def longest(self, n) -> list:
+        """
+        Возвращает топ-n самых длинных тегов (по количеству символов).
+        
+        Args:
+            n (int): Количество тегов для возврата
+            
+        Returns:
+            list: Список тегов, отсортированный по убыванию длины
+        """
+        tags = [(tag, stats['char_count']) for tag, stats in self.tags_stats.items()]
+        sorted_tags = sorted(tags, key=lambda x: (-x[1], x[0]))
+        big_tags =[tag[0] for tag in sorted_tags[:n]]
+        
+        return big_tags
+    
+#--------------------------------------------------------------------------------------------------------------#    
+
+    def most_words_and_longest(self, n) -> list:
+        """
+        Возвращает пересечение топ-n тегов по количеству слов и топ-n по длине.
+        
+        Args:
+            n (int): Количество тегов для сравнения
+            
+        Returns:
+            list: Отсортированный по алфавиту список общих тегов
+        """
+        words_set = set(self.most_words(n).keys())
+        longest_set = set(self.longest(n))
+        big_tags = sorted(words_set & longest_set)
+        
+        return big_tags
+    
+#-----------------------------------------------------------------------------------------------------------------#
+        
+    def most_popular(self, n):
+        """
+        Возвращает самые популярные теги (по количеству использований).
+        
+        Args:
+            n (int): Количество тегов для возврата
+            
+        Returns:
+            dict: {тег: количество_использований}, отсортированный по убыванию популярности
+        """
+        tags = {tag: stats['popularity'] for tag, stats in self.tags_stats.items()}
+        popular_tags = dict(sorted(tags.items(), key=lambda x: (-x[1], x[0]))[:n])
+        
+        return popular_tags
+#------------------------------------------------------------------------------------------------------------------#    
+    
+        
+    def tags_with(self, word):
+        """
+        Возвращает теги, содержащие указанное слово (без учета регистра).
+        
+        Args:
+            word (str): Слово для поиска в тегах
+            
+        Returns:
+            list: Отсортированный по алфавиту список подходящих тегов
+        """
+        word_lower = word.lower()
+        tags_with_word = sorted([tag for tag in self.tags_stats 
+                     if word_lower in tag.lower()])
+        
+        return tags_with_word
+
+#--------------------------------------------------------------------------------------------------------------------------#   
 
 def main():
+    '''Сборка кода'''
     sys.excepthook = handle_exception   # ловим все ошибки которые не обработали(малоли)
+    try:          
+        ratings = Ratings("data/movies.csv", "data/ratings.csv")
+        
+        print("Распределение фильмов по годам:")
+        print(ratings.movies.dist_by_year())
+        
+        print("\nФильмы по количеству оценок:")
+        print(ratings.movies.top_by_num_of_ratings(5))
+        
+        print("\nФильмы по средней оценке:")
+        print(ratings.movies.top_by_ratings(5, 'average')) # median
+        
+        print("\nСамые противоречивые фильмы:")
+        print(ratings.movies.top_controversial(5))
+        
+        print("\n(бонус)Фильмы с самым маленьким колическом оценок")
+        print(ratings.movies.bonus_movies_with_few_ratings(5))  # Можно передать количество оценок, установлено 2
     
-    ratings = Ratings("data/movies.csv", "data/ratings.csv")
+#-------------------------------------------------------------------------------------------------------------------------------------------------#    
+        users = Ratings.Users("data/movies.csv", "data/ratings.csv")
+        
+        print("\nПользователи по количеству оценок:")
+        print(users.user_like())
+        
+        print("\nПользователи по средней оценке:")
+        print(users.user_controversial("average")) # median
+        
+        print("\nТоп пользователей с наибольшей разницей в рейтингах.")
+        print(users.user_top_variance(5))    
+        
+        print(f"\n(бонус)Подсчитывает, сколько раз определенное слово встречается в названиях фильмов, оцененных каждым пользователем.")
+        print(users.bonus_user_favorite_word())    # можно передать слово для поиска
     
-    print("Распределение фильмов по годам:")
-    print(ratings.movies.dist_by_year())
+#----------------------------------------------------------------------------------------------------------------------------------------------#    
+        movie = Movies("data/movies.csv")
+        
+        print("\nКоличество фильмов по годам:")
+        print(movie.dist_by_release())
+        
+        print("\nКоличество жанров фильмов:")
+        print(movie.dist_by_genres())
+        
+        print("\nТоп фильмов с наибольшим количеством жанров")
+        print(movie.most_genres(5))
+        
+        print("\n(бонус)Фильмы в которых только 1 жанр")
+        print(movie.bonus_single_genre_movies())   # их до**я вывожу только 5, можно передать аргумент в параметр метода
     
-    print("\nФильмы по количеству оценок:")
-    print(ratings.movies.top_by_num_of_ratings(5))
+#------------------------------------------------------------------------------------------------------------------------------------------#
     
-    print("\nФильмы по средней оценке:")
-    print(ratings.movies.top_by_ratings(5, 'average')) # median
+        analyzer = Tags('data/tags.csv')
+            
+        print("Топ-5 тегов по количеству слов:")
+        print(analyzer.most_words(5))
+        
+        print("\nТоп-10 самых длинных тегов:")
+        print(analyzer.longest(10))
+        
+        print("\nПересечение топ-5 тегов по словам и длине:")
+        print(analyzer.most_words_and_longest(5))
+        
+        print("\nТоп-20 самых популярных тегов:")
+        print(analyzer.most_popular(20))
+        
+        print('\nТеги, содержащие "python":')
+        print(analyzer.tags_with("python"))
     
-    print("\nСамые противоречивые фильмы:")
-    print(ratings.movies.top_controversial(5))
-    
-    print("\n(бонус)Фильмы с самым маленьким колическом оценок")
-    print(ratings.movies.bonus_movies_with_few_ratings(5))  # Можно передать количество оценок, установлено 2
-    
-#-------------------------------------------------------------------------------------#    
-    users = Ratings.Users("data/movies.csv", "data/ratings.csv")
-    
-    print("\nПользователи по количеству оценок:")
-    print(users.user_like())
-    
-    print("\nПользователи по средней оценке:")
-    print(users.user_controversial("average")) # median
-    
-    print("\nТоп пользователей с наибольшей разницей в рейтингах.")
-    print(users.user_top_variance(5))    
-    
-    print(f"\n(бонус)Подсчитывает, сколько раз определенное слово встречается в названиях фильмов, оцененных каждым пользователем.")
-    print(users.bonus_user_favorite_word())    # можно передать слово для поиска
-    
-#--------------------------------------------------------------------------#    
-    movie = Movies("data/movies.csv")
-    
-    print("\nКоличество фильмов по годам:")
-    print(movie.dist_by_release())
-    
-    print("\nКоличество жанров фильмов:")
-    print(movie.dist_by_genres())
-    
-    print("\nТоп фильмов с наибольшим количеством жанров")
-    print(movie.most_genres(5))
-    
-    print("\n(бонус)Фильмы в которых только 1 жанр")
-    print(movie.bonus_single_genre_movies())   # их до**я вывожу только 5, можно передать аргумент в параметр метода
-    
-#--------------------------------------------------------------------------------------------------------------------------------#
-class Test_movies1:
+    except Exception as e:
+        print(f"Ошибка: {str(e)}")
+
+
+#----------------------------------------------------------TEST_RATINGS---------------------------------------------------------------#
+class Test_movies:
     """
     Класс для тестирования всех методов работы с фильмами и пользователями
     """
@@ -910,9 +1143,9 @@ class Test_movies1:
         assert isinstance(result, dict)
         assert list(result.values()) == sorted(result.values(), reverse=True)
 
-#-------------------------------------------------------------------------------------------------------------#
+#---------------------------------------------TEST_MOVIE-----------------------------------------------------------#
 
-class Test_movies:
+class Test_movies_my_data:
     """
     Класс для тестирования всех методов работы с фильмами и пользователями
     с использованием данных в памяти и проверкой конкретных значений
@@ -1083,6 +1316,83 @@ class Test_movies:
         
         assert isinstance(result, dict)
         assert result == {1: 1, 2: 1, 3: 1, 4: 1, 5: 1}
+        
+#--------------------------------------------TEST_TAGS----------------------------------------------------------------#
+
+class TestTags:
+    """Тесты для класса Tags."""
+
+    @staticmethod
+    @pytest.fixture
+    def sample_tags_file(tmp_path):
+        """Фикстура: создаёт CSV-файл с тестовыми данными."""
+        test_data = """userId,movieId,tag
+1,101,action movie
+2,101,action packed
+3,102,sci-fi adventure
+4,103,classic drama
+5,101,action
+6,104,sci-fi
+7,102,adventure film
+8,105,classic
+9,101,action packed
+10,106,comedy
+"""
+        file_path = os.path.join(tmp_path, "test_tags.csv")
+        with open(file_path, 'w', encoding='utf-8') as f:
+            f.write(test_data)
+        return file_path
+
+    def test_initialization(self, sample_tags_file):
+        """Проверяет инициализацию класса."""
+        tags = Tags(sample_tags_file)
+        assert len(tags.records) == 10
+        assert isinstance(tags.tags_stats, collections.defaultdict)
+
+    def test_most_words(self, sample_tags_file):
+        """Проверяет most_words()."""
+        tags = Tags(sample_tags_file)
+        result = tags.most_words(3)
+        # Ожидаем, что в топ-3 будут теги с 2 словами, но порядок может варьироваться
+        assert all(count == 2 for count in result.values())
+        assert len(result) == 3
+
+    def test_longest(self, sample_tags_file):
+        """Проверяет longest()."""
+        tags = Tags(sample_tags_file)
+        result = tags.longest(3)
+        # Ожидаем, что в топ-3 будут теги длиной 13 или 14 символов
+        expected_lengths = [14, 14, 13]  
+        assert all(len(tag) >= 13 for tag in result)
+        assert len(result) == 3
+
+    def test_most_popular(self, sample_tags_file):
+        """Проверяет most_popular()."""
+        tags = Tags(sample_tags_file)
+        result = tags.most_popular(2)
+        assert result["action packed"] == 2
+
+    def test_tags_with(self, sample_tags_file):
+        """Проверяет tags_with()."""
+        tags = Tags(sample_tags_file)
+        result = tags.tags_with("action")
+        assert result == ["action", "action movie", "action packed"]
+
+    def test_empty_file(self, tmp_path):
+        """Проверяет обработку пустого файла."""
+        empty_file = os.path.join(tmp_path, "empty.csv")
+        with open(empty_file, 'w', encoding='utf-8') as f:
+            f.write("userId,movieId,tag\n")  # Только заголовок
+        
+        with pytest.raises(ValueError):
+            Tags(empty_file)
+
+    def test_limit(self, sample_tags_file):
+        """Проверяет параметр limit."""
+        tags = Tags(sample_tags_file, limit=5)
+        assert len(tags.records) == 5
+
+#---------------------------------------------------------------------------------------------------------#
 
 def handle_exception(exc_type, exc_value, exc_tracebook):
     print(f'ОШИБОЧКА!!!!{exc_type} {exc_value}')
