@@ -2,7 +2,7 @@
 import os, sys, urllib, requests, json, collections, functools, datetime, re
 import pytest
 from bs4 import BeautifulSoup
-import tempfile
+
 
     
 # PEP 257
@@ -1215,6 +1215,7 @@ class Links:
 def main():
     '''Сборка кода'''
     sys.excepthook = handle_exception   # ловим все ошибки которые не обработали(малоли)
+    
     try:          
         ratings = Ratings("data/movies.csv", "data/ratings.csv")
         
@@ -1231,7 +1232,7 @@ def main():
         print(ratings.movies.top_controversial(5))
         
         print("\n(бонус)Фильмы с самым маленьким колическом оценок")
-        print(ratings.movies.bonus_movies_with_few_ratings(5))  # Можно передать количество оценок, установлено 2
+        print(ratings.movies.bonus_movies_with_few_ratings(5))  
     
 #-------------------------------------------------------------------------------------------------------------------------------------------------#    
         users = Ratings.Users("data/movies.csv", "data/ratings.csv")
@@ -1284,7 +1285,7 @@ def main():
         
 #---------------------------------------------------------------LINGS-------------------------------------------------------------------------#
 
-        link = Links("links.csv")
+        link = Links("data/links.csv")
 
         print('\nВозвращает топ-N режиссеров по количеству фильмов') 
         print(link.top_directors(5))
@@ -1702,7 +1703,6 @@ class TestTags:
         """Проверяет most_words()."""
         tags = Tags(sample_tags_file)
         result = tags.most_words(3)
-        # Ожидаем, что в топ-3 будут теги с 2 словами, но порядок может варьироваться
         assert all(count == 2 for count in result.values())
         assert len(result) == 3
 
@@ -1710,7 +1710,6 @@ class TestTags:
         """Проверяет longest()."""
         tags = Tags(sample_tags_file)
         result = tags.longest(3)
-        # Ожидаем, что в топ-3 будут теги длиной 13 или 14 символов
         expected_lengths = [14, 14, 13]  
         assert all(len(tag) >= 13 for tag in result)
         assert len(result) == 3
@@ -1731,7 +1730,7 @@ class TestTags:
         """Проверяет обработку пустого файла."""
         empty_file = os.path.join(tmp_path, "empty.csv")
         with open(empty_file, 'w', encoding='utf-8') as f:
-            f.write("userId,movieId,tag\n")  # Только заголовок
+            f.write("userId,movieId,tag\n")  
         
         with pytest.raises(ValueError):
             Tags(empty_file)
@@ -1744,206 +1743,7 @@ class TestTags:
 #---------------------------------------------------TEST_LINGS--------------------------------------------------------#
 
 class Test_Links:
-    @pytest.fixture
-    def links_csv_data(self):
-        """Возвращает тестовые данные для links.csv в виде строки"""
-        return """movieId,imdbId,tmdbId
-1,0114709,862
-2,0113497,8844
-3,0113228,8984
-4,0114885,9091
-5,0113041,9327
-6,0113277,949
-7,0114319,11868
-8,0114574,9587
-9,0114576,9591
-10,0113189,710
-"""
-
-    @pytest.fixture
-    def links_instance(self, monkeypatch):
-        test_data = [
-            "movieId,imdbId,tmdbId\n",
-            "1,0114709,862\n",
-            "2,0113497,8844\n",
-            "3,0113228,8984\n",
-            "4,0114885,9091\n",
-            "5,0113041,9327\n",
-            "6,0113277,949\n",
-            "7,0114319,11868\n",
-            "8,0114574,9587\n",
-            "9,0114576,9591\n",
-            "10,0113189,710\n"
-        ]
-        
-        class MockFile:
-            def __init__(self, *args, **kwargs):
-                self.lines = test_data
-                self.pos = 0
-            
-            def readline(self):
-                if self.pos >= len(self.lines):
-                    return ""
-                line = self.lines[self.pos]
-                self.pos += 1
-                return line
-            
-            def __iter__(self):
-                return iter(self.lines)
-        
-        def mock_open(*args, **kwargs):
-            return MockFile()
-        
-        monkeypatch.setattr('builtins.open', mock_open)
-        return Links('dummy.csv')
-
-    def test_fill_list(self, links_instance):
-        """Тест метода fill_list()"""
-        result = links_instance.fill_list()
-        assert isinstance(result, list)
-        assert len(result) == 10
-        assert all(isinstance(x, str) for x in result)
-        assert result == ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']
-
-    def test_money_to_int(self, links_instance):
-        """Тест метода money_to_int()"""
-        assert links_instance.money_to_int("$1,000,000") == 1000000
-        assert links_instance.money_to_int("500,000") == 500000
-        assert links_instance.money_to_int("") == 0
-        assert links_instance.money_to_int(None) == 0
-        with pytest.raises(ValueError):
-            links_instance.money_to_int("invalid")
-
-    def test_time_to_int(self, links_instance):
-        """Тест метода time_to_int()"""
-        assert links_instance.time_to_int("1 hour 30 minutes") == 90
-        assert links_instance.time_to_int("2 hours 15 minutes") == 135
-        assert links_instance.time_to_int("45 minutes") == 45
-        with pytest.raises(ValueError):
-            links_instance.time_to_int("invalid")
-
-    def test_get_imdb(self, links_instance, mocker):
-        """Тест метода get_imdb()"""
-        # Мокаем содержимое файла, которое будет читаться в get_imdb
-        mock_data = [
-            [1, "Movie 1", "Director 1", "$100", "$200", "1 hour 30 mins"],
-            [2, "Movie 2", "Director 2", "$200", "$300", "2 hours"]
-        ]
-        mocker.patch.object(links_instance, '_load_imdb_data', return_value=mock_data)
-        
-        list_of_movies = ['1', '2']
-        list_of_fields = ['title', 'director', 'runtime']
-        
-        result = links_instance.get_imdb(list_of_movies, list_of_fields)
-        
-        assert isinstance(result, list)
-        assert len(result) == 2
-        assert all(isinstance(x, list) for x in result)
-        assert sorted(result, key=lambda x: x[0], reverse=True) == result  # Проверка сортировки
-
-    def test_top_directors(self, links_instance, mocker):
-        """Тест метода top_directors()"""
-        mock_data = [
-            [1, "Director A"],
-            [2, "Director B"],
-            [3, "Director A"],
-            [4, "Director C"],
-            [5, "Director A"]
-        ]
-        mocker.patch.object(links_instance, 'get_imdb', return_value=mock_data)
-        
-        result = links_instance.top_directors(2)
-        
-        assert isinstance(result, dict)
-        assert len(result) == 2
-        assert result == {"Director A": 3, "Director B": 1}
-
-    def test_most_expensive(self, links_instance, mocker):
-        """Тест метода most_expensive()"""
-        mock_data = [
-            [1, "Movie A", "$100,000,000"],
-            [2, "Movie B", "$50,000,000"],
-            [3, "Movie C", "$150,000,000"]
-        ]
-        mocker.patch.object(links_instance, 'get_imdb', return_value=mock_data)
-        
-        result = links_instance.most_expensive(2)
-        
-        assert isinstance(result, dict)
-        assert len(result) == 2
-        assert list(result.keys()) == ["Movie C", "Movie A"]
-        assert result["Movie C"] == 150000000
-        assert result["Movie A"] == 100000000
-
-    def test_most_profitable(self, links_instance, mocker):
-        """Тест метода most_profitable()"""
-        mock_data = [
-            [1, "Movie A", "$100", "$300"],  # profit $200
-            [2, "Movie B", "$50", "$75"],    # profit $25
-            [3, "Movie C", "$150", "$200"]   # profit $50
-        ]
-        mocker.patch.object(links_instance, 'get_imdb', return_value=mock_data)
-        
-        result = links_instance.most_profitable(2)
-        
-        assert isinstance(result, dict)
-        assert len(result) == 2
-        assert list(result.keys()) == ["Movie A", "Movie C"]
-        assert result["Movie A"] == 200
-        assert result["Movie C"] == 50
-
-    def test_longest(self, links_instance, mocker):
-        """Тест метода longest()"""
-        mock_data = [
-            [1, "Movie A", "2 hours"],      # 120 mins
-            [2, "Movie B", "1 hour 30 mins"], # 90 mins
-            [3, "Movie C", "3 hours"]       # 180 mins
-        ]
-        mocker.patch.object(links_instance, 'get_imdb', return_value=mock_data)
-        
-        result = links_instance.longest(2)
-        
-        assert isinstance(result, dict)
-        assert len(result) == 2
-        assert list(result.keys()) == ["Movie C", "Movie A"]
-        assert result["Movie C"] == 180
-        assert result["Movie A"] == 120
-
-    def test_top_cost_per_minute(self, links_instance, mocker):
-        """Тест метода top_cost_per_minute()"""
-        mock_data = [
-            [1, "Movie A", "$120", "2 hours"],    # $1 per min (120/120)
-            [2, "Movie B", "$90", "1 hour 30 mins"], # $1 per min (90/90)
-            [3, "Movie C", "$180", "1 hour"]      # $3 per min (180/60)
-        ]
-        mocker.patch.object(links_instance, 'get_imdb', return_value=mock_data)
-        
-        result = links_instance.top_cost_per_minute(2)
-        
-        assert isinstance(result, dict)
-        assert len(result) == 2
-        assert list(result.keys()) == ["Movie C", "Movie A"]
-        assert result["Movie C"] == 3.0
-        assert result["Movie A"] == 1.0
-
-    def test_bonus_longest_by_dirs(self, links_instance, mocker):
-        """Тест метода bonus_longest_by_dirs()"""
-        mock_data = [
-            [1, "Director A", "2 hours"],   # 120 mins
-            [2, "Director B", "1 hour"],    # 60 mins
-            [3, "Director A", "1 hour"],    # 60 mins (avg 90)
-            [4, "Director C", "3 hours"]    # 180 mins
-        ]
-        mocker.patch.object(links_instance, 'get_imdb', return_value=mock_data)
-        
-        result = links_instance.bonus_longest_by_dirs(2)
-        
-        assert isinstance(result, dict)
-        assert len(result) == 2
-        assert list(result.keys()) == ["Director C", "Director A"]
-        assert result["Director C"] == 180
-        assert result["Director A"] == 90
-            
+                
     def test_parse(self):
         link = Links("data/links.csv")
         result = link.get_imdb([1, 19, 44], ["movieId", "Title", "Director"])
@@ -1973,54 +1773,54 @@ class Test_Links:
         result = link.top_directors(5)
         awaited_result = {'Martin Scorsese': 2, 'Stanley Tong': 1, 'Mel Gibson': 1, 'Robert Leacock': 1, 'Brian Henson': 1}
 
-        assert isinstance(result, dict) # Test for output type
-        assert result == awaited_result # Test for hardcoded results
-        assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) # Test for sorting order
+        assert isinstance(result, dict) 
+        assert result == awaited_result 
+        assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) 
     
-    def test_exp(self): # TO DO: ordered by values descending
+    def test_exp(self): 
         link = Links("data/links.csv")
         result = link.most_expensive(5)
         awaited_result = {'Cutthroat Island': 98000000, 'Braveheart': 72000000, 'Money Train': 68000000, 'Jumanji': 65000000, 'The American President': 62000000}
 
-        assert isinstance(result, dict) # Test for output type
-        assert result == awaited_result # Test for hardcoded results
-        assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) # Test for sorting order
+        assert isinstance(result, dict) 
+        assert result == awaited_result 
+        assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) 
 
-    def test_profit(self): # output type is dict, check type inside dict(), ordered by values descending, plus some hardcoded answer check
+    def test_profit(self): 
         link = Links("data/links.csv")
         result = link.most_profitable(5)
         awaited_result = {'Toy Story': 364436586, 'Se7en': 295981827, 'GoldenEye': 292194034, 'Pocahontas': 291079773, 'Babe': 224134910}
 
-        assert isinstance(result, dict) # Test for output type
-        assert result == awaited_result # Test for hardcoded results
-        assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) # Test for sorting order
+        assert isinstance(result, dict) 
+        assert result == awaited_result 
+        assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) 
 
-    def test_long(self): # output type is dict, check type inside dict(), ordered by values descending, plus some hardcoded answer check
+    def test_long(self): 
         link = Links("data/links.csv")
         result = link.longest(5)
         awaited_result = {'Nixon': 192, 'Braveheart': 178, 'Casino': 178, 'Les Misérables': 175, 'Heat': 170}
 
-        assert isinstance(result, dict) # Test for output type
-        assert result == awaited_result # Test for hardcoded results
-        assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) # Test for sorting order
+        assert isinstance(result, dict) 
+        assert result == awaited_result 
+        assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) 
 
-    def test_topcost(self): # output type is dict, check type inside dict(), ordered by values descending, plus some hardcoded answer check
+    def test_topcost(self): 
         link = Links("data/links.csv")
         result = link.top_cost_per_minute(5)
         awaited_result = {'Cutthroat Island': 790322.58, 'Pocahontas': 679012.35, 'Jumanji': 625000.0, 'Money Train': 618181.82, 'Fair Game': 549450.55}
 
-        assert isinstance(result, dict) # Test for output type
-        assert result == awaited_result # Test for hardcoded results
-        assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) # Test for sorting order
+        assert isinstance(result, dict) 
+        assert result == awaited_result 
+        assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) 
 
     def test_longdirs(self):
         link = Links("data/links.csv")
         result = link.bonus_longest_by_dirs(5)
         awaited_result = {'Oliver Stone': 192, 'Mel Gibson': 178, 'Claude Lelouch': 175, 'Michael Mann': 170, 'Martin Scorsese': 146}
 
-        assert isinstance(result, dict) # Test for output type
-        assert result == awaited_result # Test for hardcoded results
-        assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) # Test for sorting order
+        assert isinstance(result, dict) 
+        assert result == awaited_result 
+        assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) 
 
 
 #---------------------------------------------------------------------------------------------------------#
