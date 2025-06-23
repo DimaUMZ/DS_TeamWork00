@@ -1021,6 +1021,7 @@ class Links:
         result = sorted(result, key=lambda x: x[0], reverse=True)
         
         return result
+    
 #------------------------------------------------------------------------------------------------------------#
     
     def top_directors(self, n) -> dict:
