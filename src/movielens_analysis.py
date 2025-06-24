@@ -23,8 +23,12 @@ class Ratings:
             movies_path (str, optional): Путь к файлу с данными. По умолчанию None.
             ratings_path (str, optional): Путь к файлу с данными. По умолчанию None.
         """
-        self.movies_path = movies_path if movies_path else "data/movies.csv"
-        self.ratings_path = ratings_path if ratings_path else "data/ratings.csv"
+        try:
+            self.movies_path = movies_path if movies_path else "data/movies.csv"
+            self.ratings_path = ratings_path if ratings_path else "data/ratings.csv"
+        except FileNotFoundError:
+            print("Ошибка, файл не найден")
+            raise
         self.movies = self.Movies(self.movies_path, self.ratings_path)
         
     class Movies:  
@@ -888,17 +892,25 @@ class Tags:
 class Links:
     """Класс для работы с данными о фильмах, получения информации с IMDB и анализа статистики."""
     
-    def __init__(self, path_to_the_file):
-        """Инициализирует объект и загружает данные из CSV-файла.
+    def __init__(self, path_to_the_file_links, path_to_the_file_movie):
+        """Инициализирует объект и загружает данные из CSV-файлов.
         
         Args:
-            path_to_the_file (str): Путь к CSV-файлу с данными о фильмах
+            path_to_the_file_links (str): Путь к CSV-файлу с данными о фильмах
+            path_to_the_file_movie (str): Путь к CSV-файлу с данными о фильмах
         """
         self.contents = list()
-        with open(path_to_the_file, "r") as file:
+        self.content = list()
+        with open(path_to_the_file_links, "r") as file:
             next(file)
             for i in range(100):  
                 self.contents.append(file.readline())
+        
+        with open(path_to_the_file_movie, "r") as file:
+            next(file)
+            for i in range(100):  
+                self.content.append(file.readline())
+                
                 
 #---------------------------------------------------------------------------------------------------#
 
@@ -968,11 +980,17 @@ class Links:
         #print(f"Debug: list_of_movies={list_of_movies}, list_of_fields={list_of_fields}")
         movieid = imdbid = title = director = budget = gross_worldwide = runtime = None
         list_of_available_fields = ["movieid", "imdbid", "title", "director", "budget", "gross worldwide", "runtime"]
+        moviedid = self.content      
+        moviedid_list = list() 
         for i in range(len(list_of_fields)):
             list_of_fields[i] = list_of_fields[i].lower()
             if list_of_fields[i] not in list_of_available_fields:
                 print("Available fields are:", list_of_available_fields)
                 raise 
+        for i in range(len(moviedid)):
+            moviedid[i] = moviedid[i].lower()
+            if moviedid[i] not in list_of_available_fields:
+                moviedid_list.append(moviedid[i])
         result = [[] for _ in range(len(list_of_movies))]
         for i in range(len(list_of_movies)):
             movieid = imdbid = title = director = budget = gross_worldwide = runtime = None
@@ -985,8 +1003,12 @@ class Links:
             
             url = f"http://www.imdb.com/title/tt{imdbid}/"
             headers = {"User-Agent": "Mozilla/5.0", "Accept-Language": "en-US,en;q=0.5"}
-            response = requests.get(url, headers=headers)
-            response.raise_for_status()
+            try:
+                response = requests.get(url, headers=headers)
+                response.raise_for_status()
+            except (requests.RequestException, AttributeError) as e:
+                print(f"Ошибка при запросе к IMDB: {e}")
+                raise
             soup = BeautifulSoup(response.text, 'html.parser')
 
             if 'title' in list_of_fields: title = soup.find("h1").get_text(strip=True) if soup.find("h1") else None # type: ignore
@@ -1286,7 +1308,7 @@ def main():
         
 #---------------------------------------------------------------LINGS-------------------------------------------------------------------------#
 
-        link = Links("data/links.csv")
+        link = Links("data/links.csv", "data/movies.csv")
 
         print('\nВозвращает топ-N режиссеров по количеству фильмов') 
         print(link.top_directors(5))
@@ -1311,7 +1333,7 @@ def main():
 
 
 #----------------------------------------------------------TEST_RATINGS---------------------------------------------------------------#
-class Test_movies:
+class Test_all:
     """
     Класс для тестирования всех методов работы с фильмами и пользователями
     """
@@ -1322,29 +1344,7 @@ class Test_movies:
         cls.movie = Movies("data/movies.csv")
         cls.ratings = Ratings("data/movies.csv", "data/ratings.csv")
         cls.users = Ratings.Users("data/movies.csv", "data/ratings.csv")
-    
-    # Тесты для класса Movies
-    @staticmethod
-    def test_movies_dist_by_release():
-        """Тест метода dist_by_release() класса Movies"""
-        movie = Movies("data/movies.csv")
-        result = movie.dist_by_release()
-        
-        assert isinstance(result, dict)
-        assert all(isinstance(k, int) for k in result.keys())
-        assert all(isinstance(v, int) for v in result.values())
-        assert list(result.values()) == sorted(result.values(), reverse=True)
 
-    @staticmethod
-    def test_movies_dist_by_genres():
-        """Тест метода dist_by_genres() класса Movies"""
-        movie = Movies("data/movies.csv")
-        result = movie.dist_by_genres()
-        
-        assert isinstance(result, dict)
-        assert all(isinstance(k, str) for k in result.keys())
-        assert all(isinstance(v, int) for v in result.values())
-        assert list(result.values()) == sorted(result.values(), reverse=True)
 
     @staticmethod
     def test_movies_most_genres():
@@ -1360,47 +1360,8 @@ class Test_movies:
             movie.most_genres(-1)
             assert False
         except ValueError:
-            pass
-
-    @staticmethod
-    def test_movies_bonus_single_genre():
-        """Тест бонусного метода bonus_single_genre_movies() класса Movies"""
-        movie = Movies("data/movies.csv")
-        result = movie.bonus_single_genre_movies()
+            pass 
         
-        assert isinstance(result, dict)
-        assert all(isinstance(v, str) for v in result.values())
-
-    # Тесты для Ratings.Movies
-    @staticmethod
-    def test_ratings_movies_dist_by_year():
-        """Тест метода dist_by_year() класса Ratings.Movies"""
-        ratings = Ratings("data/movies.csv", "data/ratings.csv")
-        result = ratings.movies.dist_by_year()
-        
-        assert isinstance(result, dict)
-        assert len(result) <= 5
-        assert list(result.keys()) == sorted(result.keys(), reverse=True)
-
-    @staticmethod
-    def test_ratings_movies_dist_by_rating():
-        """Тест метода dist_by_rating() класса Ratings.Movies"""
-        ratings = Ratings("data/movies.csv", "data/ratings.csv")
-        result = ratings.movies.dist_by_rating()
-        
-        assert isinstance(result, dict)
-        assert list(result.keys()) == sorted(result.keys())
-
-    @staticmethod
-    def test_ratings_movies_top_by_num_of_ratings():
-        """Тест метода top_by_num_of_ratings() класса Ratings.Movies"""
-        ratings = Ratings("data/movies.csv", "data/ratings.csv")
-        result = ratings.movies.top_by_num_of_ratings(5)
-        
-        assert isinstance(result, dict)
-        assert len(result) == 5
-        assert list(result.values()) == sorted(result.values(), reverse=True)
-
     @staticmethod
     def test_ratings_movies_top_by_ratings():
         """Тест метода top_by_ratings() класса Ratings.Movies"""
@@ -1422,38 +1383,8 @@ class Test_movies:
             ratings.movies.top_by_ratings(5, 'invalid')
             assert False
         except ValueError:
-            pass
-
-    @staticmethod
-    def test_ratings_movies_top_controversial():
-        """Тест метода top_controversial() класса Ratings.Movies"""
-        ratings = Ratings("data/movies.csv", "data/ratings.csv")
-        result = ratings.movies.top_controversial(5)
+            pass 
         
-        assert isinstance(result, dict)
-        assert len(result) == 5
-        assert list(result.values()) == sorted(result.values(), reverse=True)
-
-    @staticmethod
-    def test_ratings_movies_bonus_few_ratings():
-        """Тест бонусного метода bonus_movies_with_few_ratings() класса Ratings.Movies"""
-        ratings = Ratings("data/movies.csv", "data/ratings.csv")
-        result = ratings.movies.bonus_movies_with_few_ratings(2)
-        
-        assert isinstance(result, dict)
-        assert all(v <= 2 for v in result.values())
-        assert list(result.values()) == sorted(result.values())
-
-    # Тесты для Ratings.Users
-    @staticmethod
-    def test_ratings_users_user_like():
-        """Тест метода user_like() класса Ratings.Users"""
-        users = Ratings.Users("data/movies.csv", "data/ratings.csv")
-        result = users.user_like()
-        
-        assert isinstance(result, dict)
-        assert list(result.values()) == sorted(result.values(), reverse=True)
-
     @staticmethod
     def test_ratings_users_user_controversial():
         """Тест метода user_controversial() класса Ratings.Users"""
@@ -1474,34 +1405,7 @@ class Test_movies:
             assert False
         except ValueError:
             pass
-
-    @staticmethod
-    def test_ratings_users_user_top_variance():
-        """Тест метода user_top_variance() класса Ratings.Users"""
-        users = Ratings.Users("data/movies.csv", "data/ratings.csv")
-        result = users.user_top_variance(5)
-        
-        assert isinstance(result, dict)
-        assert len(result) == 5
-        assert list(result.values()) == sorted(result.values(), reverse=True)
-
-    @staticmethod
-    def test_ratings_users_bonus_favorite_word():
-        """Тест бонусного метода bonus_user_favorite_word() класса Ratings.Users"""
-        users = Ratings.Users("data/movies.csv", "data/ratings.csv")
-        result = users.bonus_user_favorite_word('love')
-        
-        assert isinstance(result, dict)
-        assert list(result.values()) == sorted(result.values(), reverse=True)
-
-#---------------------------------------------TEST_MOVIE-----------------------------------------------------------#
-
-class Test_movies_my_data:
-    """
-    Класс для тестирования всех методов работы с фильмами и пользователями
-    с использованием данных в памяти и проверкой конкретных значений
-    """
-    
+            
     @pytest.fixture
     def ratings_data(self):
         """Фикстура с тестовыми данными для ratings.csv в памяти"""
@@ -1569,12 +1473,26 @@ class Test_movies_my_data:
     # Тесты для класса Movies
     def test_movies_dist_by_release(self, movies_instance):
         """Тест метода dist_by_release() класса Movies"""
+        movie = Movies("data/movies.csv")
+        result = movie.dist_by_release()
+        
+        assert isinstance(result, dict)
+        assert all(isinstance(k, int) for k in result.keys())
+        assert all(isinstance(v, int) for v in result.values())
+        assert list(result.values()) == sorted(result.values(), reverse=True)
         result = movies_instance.dist_by_release()
         assert isinstance(result, dict)
         assert result == {1995: 7} 
         
     def test_movies_dist_by_genres(self, movies_instance):
         """Тест метода dist_by_genres() класса Movies"""
+        movie = Movies("data/movies.csv")
+        result = movie.dist_by_genres()
+        
+        assert isinstance(result, dict)
+        assert all(isinstance(k, str) for k in result.keys())
+        assert all(isinstance(v, int) for v in result.values())
+        assert list(result.values()) == sorted(result.values(), reverse=True)
         result = movies_instance.dist_by_genres()
         assert isinstance(result, dict)
         assert result['Comedy'] == 3
@@ -1583,6 +1501,11 @@ class Test_movies_my_data:
         
     def test_movies_bonus_single_genre(self, movies_instance):
         """Тест бонусного метода bonus_single_genre_movies() класса Movies"""
+        movie = Movies("data/movies.csv")
+        result = movie.bonus_single_genre_movies()
+        
+        assert isinstance(result, dict)
+        assert all(isinstance(v, str) for v in result.values())
         result = movies_instance.bonus_single_genre_movies()
         
         assert isinstance(result, dict)
@@ -1592,6 +1515,13 @@ class Test_movies_my_data:
     # Тесты для Ratings.Movies
     def test_ratings_movies_dist_by_year(self, ratings_instance):
         """Тест метода dist_by_year() класса Ratings.Movies"""
+        ratings = Ratings("data/movies.csv", "data/ratings.csv")
+        result = ratings.movies.dist_by_year()
+        
+        assert isinstance(result, dict)
+        assert len(result) <= 5
+        assert list(result.keys()) == sorted(result.keys(), reverse=True)
+        
         result = ratings_instance.movies.dist_by_year()
         
         assert isinstance(result, dict)
@@ -1599,6 +1529,12 @@ class Test_movies_my_data:
         
     def test_ratings_movies_dist_by_rating(self, ratings_instance):
         """Тест метода dist_by_rating() класса Ratings.Movies"""
+        ratings = Ratings("data/movies.csv", "data/ratings.csv")
+        result = ratings.movies.dist_by_rating()
+        
+        assert isinstance(result, dict)
+        assert list(result.keys()) == sorted(result.keys())
+        
         result = ratings_instance.movies.dist_by_rating()
         
         assert isinstance(result, dict)
@@ -1607,6 +1543,13 @@ class Test_movies_my_data:
         
     def test_ratings_movies_top_by_num_of_ratings(self, ratings_instance):
         """Тест метода top_by_num_of_ratings() класса Ratings.Movies"""
+        ratings = Ratings("data/movies.csv", "data/ratings.csv")
+        result = ratings.movies.top_by_num_of_ratings(5)
+        
+        assert isinstance(result, dict)
+        assert len(result) == 5
+        assert list(result.values()) == sorted(result.values(), reverse=True)
+        
         result = ratings_instance.movies.top_by_num_of_ratings(3)
         
         assert isinstance(result, dict)
@@ -1623,6 +1566,12 @@ class Test_movies_my_data:
         
     def test_ratings_movies_top_controversial(self, ratings_instance):
         """Тест метода top_controversial() класса Ratings.Movies"""
+        ratings = Ratings("data/movies.csv", "data/ratings.csv")
+        result = ratings.movies.top_controversial(5)
+        
+        assert isinstance(result, dict)
+        assert len(result) == 5
+        assert list(result.values()) == sorted(result.values(), reverse=True)
         result = ratings_instance.movies.top_controversial(2)
         
         assert isinstance(result, dict)
@@ -1631,6 +1580,13 @@ class Test_movies_my_data:
         
     def test_ratings_movies_bonus_few_ratings(self, ratings_instance):
         """Тест бонусного метода bonus_movies_with_few_ratings() класса Ratings.Movies"""
+        ratings = Ratings("data/movies.csv", "data/ratings.csv")
+        result = ratings.movies.bonus_movies_with_few_ratings(2)
+        
+        assert isinstance(result, dict)
+        assert all(v <= 2 for v in result.values())
+        assert list(result.values()) == sorted(result.values())
+        
         result = ratings_instance.movies.bonus_movies_with_few_ratings(2)
         
         assert isinstance(result, dict)
@@ -1640,6 +1596,12 @@ class Test_movies_my_data:
     # Тесты для Ratings.Users
     def test_ratings_users_user_like(self, users_instance):
         """Тест метода user_like() класса Ratings.Users"""
+        users = Ratings.Users("data/movies.csv", "data/ratings.csv")
+        result = users.user_like()
+        
+        assert isinstance(result, dict)
+        assert list(result.values()) == sorted(result.values(), reverse=True)
+
         result = users_instance.user_like()
         
         assert isinstance(result, dict)
@@ -1655,6 +1617,13 @@ class Test_movies_my_data:
         
     def test_ratings_users_user_top_variance(self, users_instance):
         """Тест метода user_top_variance() класса Ratings.Users"""
+        users = Ratings.Users("data/movies.csv", "data/ratings.csv")
+        result = users.user_top_variance(5)
+        
+        assert isinstance(result, dict)
+        assert len(result) == 5
+        assert list(result.values()) == sorted(result.values(), reverse=True)
+        
         result = users_instance.user_top_variance(2)
         
         assert isinstance(result, dict)
@@ -1667,11 +1636,11 @@ class Test_movies_my_data:
         
         assert isinstance(result, dict)
         assert result == {1: 1, 2: 1, 3: 1, 4: 1, 5: 1}
+        users = Ratings.Users("data/movies.csv", "data/ratings.csv")
+        result = users.bonus_user_favorite_word('love')
         
-#--------------------------------------------TEST_TAGS----------------------------------------------------------------#
-
-class TestTags:
-    """Тесты для класса Tags."""
+        assert isinstance(result, dict)
+        assert list(result.values()) == sorted(result.values(), reverse=True)        
 
     @staticmethod
     @pytest.fixture
@@ -1740,13 +1709,9 @@ class TestTags:
         """Проверяет параметр limit."""
         tags = Tags(sample_tags_file, limit=5)
         assert len(tags.records) == 5
-        
-#---------------------------------------------------TEST_LINGS--------------------------------------------------------#
 
-class Test_Links:
-                
     def test_parse(self):
-        link = Links("data/links.csv")
+        link = Links("data/links.csv", "data/movies.csv")
         result = link.get_imdb([1, 19, 44], ["movieId", "Title", "Director"])
 
         assert isinstance(result, list)
@@ -1770,7 +1735,7 @@ class Test_Links:
         assert result[2][2] == 'John Lasseter'
 
     def test_topdir(self):
-        link = Links("data/links.csv")
+        link = Links("data/links.csv", "data/movies.csv")
         result = link.top_directors(5)
         awaited_result = {'Martin Scorsese': 2, 'Stanley Tong': 1, 'Mel Gibson': 1, 'Robert Leacock': 1, 'Brian Henson': 1}
 
@@ -1779,7 +1744,7 @@ class Test_Links:
         assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) 
     
     def test_exp(self): 
-        link = Links("data/links.csv")
+        link = Links("data/links.csv", "data/movies.csv")
         result = link.most_expensive(5)
         awaited_result = {'Cutthroat Island': 98000000, 'Braveheart': 72000000, 'Money Train': 68000000, 'Jumanji': 65000000, 'The American President': 62000000}
 
@@ -1788,7 +1753,7 @@ class Test_Links:
         assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) 
 
     def test_profit(self): 
-        link = Links("data/links.csv")
+        link = Links("data/links.csv", "data/movies.csv")
         result = link.most_profitable(5)
         awaited_result = {'Toy Story': 364436586, 'Se7en': 295981827, 'GoldenEye': 292194034, 'Pocahontas': 291079773, 'Babe': 224134910}
 
@@ -1797,7 +1762,7 @@ class Test_Links:
         assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) 
 
     def test_long(self): 
-        link = Links("data/links.csv")
+        link = Links("data/links.csv", "data/movies.csv")
         result = link.longest(5)
         awaited_result = {'Nixon': 192, 'Braveheart': 178, 'Casino': 178, 'Les Misérables': 175, 'Heat': 170}
 
@@ -1806,7 +1771,7 @@ class Test_Links:
         assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) 
 
     def test_topcost(self): 
-        link = Links("data/links.csv")
+        link = Links("data/links.csv", "data/movies.csv")
         result = link.top_cost_per_minute(5)
         awaited_result = {'Cutthroat Island': 790322.58, 'Pocahontas': 679012.35, 'Jumanji': 625000.0, 'Money Train': 618181.82, 'Fair Game': 549450.55}
 
@@ -1815,7 +1780,7 @@ class Test_Links:
         assert result == dict(sorted(result.items(), key=lambda x: x[1], reverse=True)) 
 
     def test_longdirs(self):
-        link = Links("data/links.csv")
+        link = Links("data/links.csv", "data/movies.csv")
         result = link.bonus_longest_by_dirs(5)
         awaited_result = {'Oliver Stone': 192, 'Mel Gibson': 178, 'Claude Lelouch': 175, 'Michael Mann': 170, 'Martin Scorsese': 146}
 
